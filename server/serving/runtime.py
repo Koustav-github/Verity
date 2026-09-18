@@ -66,6 +66,18 @@ class DockerRuntime:
         except Exception as exc:  # noqa: BLE001
             raise ContainerRuntimeError(f"container failed to stop: {exc}") from exc
 
+    def is_running(self, *, container_id):
+        import docker.errors
+
+        try:
+            return self.client.containers.get(container_id).status == "running"
+        except docker.errors.NotFound:
+            return False
+        except ContainerRuntimeError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise ContainerRuntimeError(f"cannot inspect container: {exc}") from exc
+
 
 class FargateRuntime:
     """ECS Fargate, via boto3. A second ContainerRuntime implementation behind the
@@ -86,6 +98,7 @@ class FargateRuntime:
         subnets=None,
         security_group=None,
         log_group=None,
+        profile=None,
         docker_runtime=None,
         ecs_client=None,
         ecr_client=None,
@@ -101,6 +114,9 @@ class FargateRuntime:
         self.subnets = subnets or (subnet_str.split(",") if subnet_str else [])
         self.security_group = security_group or os.environ["VERITY_FARGATE_SECURITY_GROUP"]
         self.log_group = log_group or os.environ.get("VERITY_FARGATE_LOG_GROUP", "/ecs/verity-model")
+        # Optional. The server's AWS_* env vars may belong to an identity with S3 access
+        # but no ECS/ECR/EC2 rights; naming a profile makes boto3 skip those env vars.
+        self.profile = profile or os.environ.get("VERITY_FARGATE_AWS_PROFILE") or None
 
         self._docker_runtime = docker_runtime
         self._ecs_client = ecs_client
@@ -135,6 +151,10 @@ class FargateRuntime:
         try:
             import boto3
 
+            if self.profile:
+                return boto3.Session(profile_name=self.profile).client(
+                    service, region_name=self.region
+                )
             return boto3.client(service, region_name=self.region)
         except Exception as exc:  # noqa: BLE001
             raise ContainerRuntimeError(f"cannot create boto3 {service} client: {exc}") from exc
@@ -151,10 +171,16 @@ class FargateRuntime:
             username, password = (
                 base64.b64decode(auth["authorizationToken"]).decode().split(":", 1)
             )
+            # Handed to push() directly rather than via client.login(): login() returns
+            # early, without re-authenticating, when ~/.docker/config.json already has an
+            # entry for this registry and username — and ECR tokens expire after 12
+            # hours, so a stale entry from an earlier day would win and the push 403.
+            auth_config = {
+                "username": username,
+                "password": password,
+                "serveraddress": auth["proxyEndpoint"],
+            }
             client = self.docker_runtime.client
-            client.login(
-                username=username, password=password, registry=auth["proxyEndpoint"]
-            )
 
             # `tag` is "verity-model:mv_..." locally — the ECR-side tag is just the
             # version part; the repository URI already names the image.
@@ -166,6 +192,7 @@ class FargateRuntime:
                 tag=version_tag,
                 stream=True,
                 decode=True,
+                auth_config=auth_config,
             )
             for entry in push_log:
                 if "error" in entry:
@@ -288,6 +315,29 @@ class FargateRuntime:
             raise
         except Exception as exc:  # noqa: BLE001
             raise ContainerRuntimeError(f"Fargate task failed to stop: {exc}") from exc
+
+    def is_running(self, *, container_id):
+        try:
+            described = self.ecs.describe_tasks(cluster=self.cluster, tasks=[container_id])
+        except ContainerRuntimeError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise ContainerRuntimeError(f"cannot describe Fargate task: {exc}") from exc
+        # ECS forgets stopped tasks after about an hour and reports them as MISSING
+        # failures rather than as tasks, so an empty list means gone, not unknown.
+        tasks = described.get("tasks") or []
+        return bool(tasks) and tasks[0]["lastStatus"] == "RUNNING"
+
+
+def runtime_for(container_id):
+    """The runtime that created `container_id`, whatever VERITY_CONTAINER_RUNTIME says now.
+
+    Fargate ids are ECS task ARNs; anything else came from local Docker. Inferred rather
+    than stored, since the deployment row has no runtime column.
+    """
+    if container_id.startswith("arn:aws:ecs:"):
+        return FargateRuntime()
+    return DockerRuntime()
 
 
 def wait_healthy(*, url, timeout=60.0, client=None, interval=0.5):

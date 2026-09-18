@@ -111,3 +111,20 @@ def test_presigned_url_accepts_a_custom_expiry():
     store.presigned_url("abc123", expires_in=60)
 
     assert fake_client.presign_calls[0]["ExpiresIn"] == 60
+
+
+def test_get_reads_back_the_bytes_stored_under_the_sha256_key():
+    class FakeS3ClientWithGet:
+        def get_object(self, *, Bucket, Key):
+            assert (Bucket, Key) == ("verity-artifacts", "abc123")
+
+            class Body:
+                @staticmethod
+                def read():
+                    return b"fake-artifact-bytes"
+
+            return {"Body": Body()}
+
+    store = S3BlobStore(bucket="verity-artifacts", region="us-east-1", client=FakeS3ClientWithGet())
+
+    assert store.get("abc123") == b"fake-artifact-bytes"

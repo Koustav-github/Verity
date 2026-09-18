@@ -99,6 +99,51 @@ def deploy(
     }
 
 
+def redeploy(
+    *,
+    model_version_id,
+    payload,
+    io_schema,
+    environment,
+    metadata_store,
+    framework=None,
+    runtime=None,
+    runtime_for=None,
+    **deploy_kwargs,
+):
+    """Stand an already-production version up again, e.g. after its container died or
+    to move it onto a different runtime.
+
+    Unlike a promotion, the row being replaced belongs to the *same* version, so it is
+    looked up before deploying: afterwards find_live_deployment could return either row.
+    Its container is stopped by whichever runtime created it, not the current one.
+    """
+    if runtime_for is None:
+        from serving.runtime import runtime_for
+
+    previous = metadata_store.find_live_deployment(model_version_id=model_version_id)
+    result = deploy(
+        model_version_id=model_version_id,
+        payload=payload,
+        io_schema=io_schema,
+        environment=environment,
+        metadata_store=metadata_store,
+        framework=framework,
+        runtime=runtime,
+        **deploy_kwargs,
+    )
+
+    if previous:
+        # Best-effort for the same reason as _tear_down: the replacement is already live.
+        try:
+            if previous.get("container_id"):
+                _quietly_stop(runtime_for(previous["container_id"]), previous["container_id"])
+            metadata_store.update_deployment(deployment_id=previous["id"], status="stopped")
+        except Exception:  # noqa: BLE001
+            pass
+    return result
+
+
 def _tear_down(*, metadata_store, runtime, model_version_id):
     """Stop the container the newly promoted version displaced.
 

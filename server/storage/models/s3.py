@@ -31,6 +31,9 @@ class S3BlobStore:
         self.client.put_object(Bucket=self.bucket, Key=sha256, Body=payload)
         return f"s3://{self.bucket}/{sha256}"
 
+    def get(self, sha256: str) -> bytes:
+        return self.client.get_object(Bucket=self.bucket, Key=sha256)["Body"].read()
+
     def presigned_url(self, sha256: str, expires_in: int = 900) -> str:
         return self.client.generate_presigned_url(
             "get_object",

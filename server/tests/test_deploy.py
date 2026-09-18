@@ -227,3 +227,68 @@ def test_deploy_records_a_failed_row_when_the_default_runtime_cannot_be_construc
     assert store.saved[0]["status"] == "building"
     assert store.updates[-1]["status"] == "failed"
     assert "VERITY_FARGATE_ECR_URI" in store.updates[-1]["error"]["message"]
+
+
+# --- redeploying a version that is already production -------------------------------
+
+from serving.deploy import redeploy  # noqa: E402
+
+
+def _redeploy(store, runtime, *, old_runtime=None):
+    owners = []
+    return redeploy(
+        model_version_id="mv_1",
+        payload=b"bytes",
+        io_schema=IO_SCHEMA,
+        environment=ENVIRONMENT,
+        metadata_store=store,
+        runtime=runtime,
+        runtime_for=lambda container_id: owners.append(container_id) or old_runtime or runtime,
+        render_fn=lambda **kwargs: None,
+        wait_healthy_fn=lambda **kwargs: True,
+        tempdir_fn=_fake_tempdir,
+    ), owners
+
+
+def test_redeploying_retires_the_versions_previous_live_row():
+    store = FakeStore(live={"id": "dep_old", "container_id": "c_old"})
+
+    result, _ = _redeploy(store, FakeRuntime())
+
+    assert result["status"] == "live"
+    stopped = [u for u in store.updates if u.get("status") == "stopped"]
+    # Same version on both rows, so find_live_deployment could otherwise return either.
+    assert [u["deployment_id"] for u in stopped] == ["dep_old"]
+
+
+def test_redeploying_stops_the_old_container_with_the_runtime_that_created_it():
+    store = FakeStore(live={"id": "dep_old", "container_id": "c_old"})
+    new_runtime, old_runtime = FakeRuntime(), FakeRuntime()
+
+    _, owners = _redeploy(store, new_runtime, old_runtime=old_runtime)
+
+    assert owners == ["c_old"]
+    assert old_runtime.stopped == ["c_old"]
+    assert new_runtime.stopped == []
+
+
+def test_a_failed_redeploy_leaves_the_previous_row_alone():
+    store = FakeStore(live={"id": "dep_old", "container_id": "c_old"})
+
+    with pytest.raises(DeployError):
+        _redeploy(store, FakeRuntime(build_error=RuntimeError("boom")))
+
+    assert not [u for u in store.updates if u.get("status") == "stopped"]
+
+
+def test_redeploying_tolerates_an_old_container_that_is_already_gone():
+    class GoneRuntime(FakeRuntime):
+        def stop(self, *, container_id):
+            raise RuntimeError("no such container")
+
+    store = FakeStore(live={"id": "dep_old", "container_id": "c_old"})
+
+    result, _ = _redeploy(store, FakeRuntime(), old_runtime=GoneRuntime())
+
+    assert result["status"] == "live"
+    assert [u for u in store.updates if u.get("status") == "stopped"]

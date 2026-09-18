@@ -89,6 +89,21 @@ def get_predict_transport():
     return httpx.Client(timeout=30.0)
 
 
+def get_container_liveness():
+    from serving.runtime import runtime_for
+
+    def is_running(container_id):
+        return runtime_for(container_id).is_running(container_id=container_id)
+
+    return is_running
+
+
+def get_redeploy():
+    from serving.deploy import redeploy
+
+    return redeploy
+
+
 class TelemetryEvent(BaseModel):
     # `model_version_id` collides with pydantic v2's protected `model_` namespace, which
     # would emit a warning and can shadow BaseModel internals. Opting out of the
@@ -250,6 +265,7 @@ async def predict(
     metadata_store=Depends(get_metadata_store),
     sink=Depends(get_telemetry_sink),
     transport=Depends(get_predict_transport),
+    is_running=Depends(get_container_liveness),
 ):
     # user_id is in the path because model names are unique per user, not globally
     # (Schemas.md: UNIQUE (user_id, name)), and no auth exists yet to supply it
@@ -284,6 +300,20 @@ async def predict(
         prediction = response.json()
     except Exception as exc:  # noqa: BLE001 - the container is out of our process
         _record(sink, version["id"], started, body, None, exc, prediction_id)
+        if _container_is_gone(deployment, is_running):
+            # The row said `live` but nothing exists behind it (a Docker restart, a
+            # Fargate task that stopped). Left as-is it would 502 forever; retired, the
+            # next request gets the honest "not deployed" 404.
+            metadata_store.update_deployment(
+                deployment_id=deployment["id"],
+                status="stopped",
+                error={"type": "ContainerGone", "message": f"{type(exc).__name__} from {deployment['endpoint_url']}"},
+            )
+            raise HTTPException(
+                503,
+                f"the container serving {name!r} is no longer running — redeploy it with "
+                f"POST /model_versions/{version['id']}/deploy",
+            )
         raise HTTPException(
             502, f"model container did not answer: {type(exc).__name__}"
         )
@@ -292,6 +322,56 @@ async def predict(
     if isinstance(prediction, dict):
         return {**prediction, "prediction_id": prediction_id}
     return {"prediction": prediction, "prediction_id": prediction_id}
+
+
+def _container_is_gone(deployment, is_running):
+    """Only a definite "not running" counts. A liveness check that itself fails (no
+    permission, Docker not answering) must never retire a deployment that may be fine."""
+    container_id = deployment.get("container_id")
+    if not container_id:
+        return False
+    try:
+        return is_running(container_id) is False
+    except Exception:  # noqa: BLE001
+        return False
+
+
+@app.post("/model_versions/{model_version_id}/deploy")
+def redeploy_version(
+    model_version_id: str,
+    metadata_store=Depends(get_metadata_store),
+    blob_store=Depends(get_blob_store),
+    redeploy=Depends(get_redeploy),
+):
+    # Sync `def` on purpose: a deploy blocks for minutes (image build, ECR push, Fargate
+    # start, health wait), so FastAPI must run it in its threadpool, off the event loop.
+    from serving.deploy import DeployError
+
+    version = metadata_store.find_model_version(model_version_id=model_version_id)
+    if version is None:
+        raise HTTPException(404, f"no model version {model_version_id!r}")
+    if version["status"] != "production":
+        raise HTTPException(
+            409,
+            f"{model_version_id!r} is {version['status']!r}; only the production version "
+            "serves traffic, so only it can be deployed",
+        )
+
+    manifest = metadata_store.find_manifest(model_version_id=model_version_id) or {}
+    if not manifest.get("io_schema"):
+        raise HTTPException(409, f"{model_version_id!r} has no io_schema, so it cannot be served")
+
+    try:
+        return redeploy(
+            model_version_id=model_version_id,
+            payload=blob_store.get(version["artifact_sha256"]),
+            io_schema=manifest["io_schema"],
+            environment=manifest.get("environment") or {},
+            framework=manifest.get("framework"),
+            metadata_store=metadata_store,
+        )
+    except DeployError as exc:
+        raise HTTPException(502, f"deploy failed: {exc}")
 
 
 def _record(sink, model_version_id, started, inputs, prediction, exc, prediction_id):

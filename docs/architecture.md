@@ -778,7 +778,10 @@ local dev changes unless explicitly opted in.
 
 `build()` delegates the actual `docker build` to an internal `DockerRuntime` instance
 (no duplicated Dockerfile-handling logic), then pushes the image to ECR: fetch a
-temporary token via `ecr.get_authorization_token()`, `docker login`, re-tag, push. The
+temporary token via `ecr.get_authorization_token()`, re-tag, push with that token passed as
+the push's own `auth_config` (not via `client.login()`, which silently keeps a stale
+`~/.docker/config.json` entry for the same registry and username — expired ECR tokens then
+403 the push; found live on 2026-09-18). The
 push step is the one place this implementation needed real defensive care — `docker-py`'s
 `images.push()` does not raise on a failed push by default, returning the streamed log as
 an opaque object instead. `_push_to_ecr` requests the decoded stream
@@ -811,8 +814,18 @@ required, when `fargate` is selected, are `VERITY_FARGATE_ECR_URI`,
 `VERITY_FARGATE_SUBNETS` (comma-separated; defaults to an empty list if unset, which then
 fails later at `run_task` rather than at construction). `VERITY_FARGATE_REGION`,
 `VERITY_FARGATE_CLUSTER`, and `VERITY_FARGATE_LOG_GROUP` are optional, defaulting to
-`us-east-1`, `verity-cluster`, and `/ecs/verity-model`. See the README's Fargate paragraph
-for the same list in one place.
+`us-east-1`, `verity-cluster`, and `/ecs/verity-model`. `VERITY_FARGATE_AWS_PROFILE`
+(optional) makes the runtime build its boto3 clients from a named profile, which boto3
+resolves ahead of the `AWS_*` env vars — needed when those env vars belong to the S3-only
+artifact user. See the README's Fargate paragraph for the same list in one place.
+
+Both runtimes also implement `is_running(container_id)`, and `runtime_for(container_id)`
+picks the runtime that created a container from its id (ECS task ARNs start
+`arn:aws:ecs:`). `/predict` uses the pair when a container fails to answer: a definite
+"not running" retires the `live` row and returns 503; a liveness check that itself errors
+leaves the row untouched. `redeploy()` (behind `POST /model_versions/{id}/deploy`) uses
+`runtime_for` to stop the row it replaces — the owning-runtime fix described below, applied
+to that path; `_tear_down` on promotion still uses the current runtime.
 
 **One more accepted risk, found by the final review rather than named in the original
 spec:** `_tear_down` stops the previous deployment's container using whichever runtime

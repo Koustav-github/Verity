@@ -166,7 +166,7 @@ def _installed(distribution):
     return version(distribution)
 
 
-from serving.runtime import FargateRuntime
+from serving.runtime import FargateRuntime, runtime_for
 
 ECR_REPO = "504509954111.dkr.ecr.us-east-1.amazonaws.com/verity/verity-model"
 
@@ -184,21 +184,18 @@ class FakeDockerRuntimeForFargate:
 
 class FakeDockerClientForPush:
     def __init__(self, push_log=None):
-        self.login_calls = []
         self.tag_calls = []
         self.push_calls = []
         self.images = self
         self._push_log = push_log if push_log is not None else [{"status": "Pushed"}]
 
-    def login(self, **kwargs):
-        self.login_calls.append(kwargs)
-
     def get(self, tag):
         return FakeImageForPush(self)
 
-    def push(self, repository, tag=None, stream=False, decode=False):
+    def push(self, repository, tag=None, stream=False, decode=False, auth_config=None):
         self.push_calls.append(
-            {"repository": repository, "tag": tag, "stream": stream, "decode": decode}
+            {"repository": repository, "tag": tag, "stream": stream, "decode": decode,
+             "auth_config": auth_config}
         )
         return iter(self._push_log)
 
@@ -254,16 +251,20 @@ def test_fargate_build_delegates_the_local_build_to_docker_runtime():
     assert docker_runtime.built == [{"context_dir": "/tmp/ctx", "tag": "verity-model:mv_1"}]
 
 
-def test_fargate_build_logs_in_to_ecr_using_the_real_authorization_token():
+def test_fargate_build_pushes_with_the_freshly_fetched_ecr_token():
+    # Passed on the push itself, not via client.login(): docker-py's login() returns
+    # early without re-authenticating when ~/.docker/config.json already holds an entry
+    # for this registry and username, and ECR tokens expire after 12 hours — so a login
+    # from a previous day silently won, and the push 403'd.
     docker_runtime = FakeDockerRuntimeForFargate()
     runtime = _fargate_runtime(docker_runtime=docker_runtime)
 
     runtime.build(context_dir="/tmp/ctx", tag="verity-model:mv_1")
 
-    login = docker_runtime.client.login_calls[0]
-    assert login["username"] == "AWS"
-    assert login["password"] == "fake-password"
-    assert login["registry"] == "https://504509954111.dkr.ecr.us-east-1.amazonaws.com"
+    auth = docker_runtime.client.push_calls[0]["auth_config"]
+    assert auth["username"] == "AWS"
+    assert auth["password"] == "fake-password"
+    assert auth["serveraddress"] == "https://504509954111.dkr.ecr.us-east-1.amazonaws.com"
 
 
 def test_fargate_build_tags_and_pushes_the_image_under_the_ecr_uri():
@@ -273,9 +274,10 @@ def test_fargate_build_tags_and_pushes_the_image_under_the_ecr_uri():
     runtime.build(context_dir="/tmp/ctx", tag="verity-model:mv_1")
 
     assert docker_runtime.client.tag_calls == [{"repository": ECR_REPO, "tag": "mv_1"}]
-    assert docker_runtime.client.push_calls == [
-        {"repository": ECR_REPO, "tag": "mv_1", "stream": True, "decode": True}
-    ]
+    push = docker_runtime.client.push_calls[0]
+    assert (push["repository"], push["tag"], push["stream"], push["decode"]) == (
+        ECR_REPO, "mv_1", True, True
+    )
 
 
 def test_fargate_build_raises_when_the_ecr_push_log_reports_an_error():
@@ -490,6 +492,119 @@ def test_fargate_stop_wraps_a_failure_in_container_runtime_error():
 
     with pytest.raises(ContainerRuntimeError):
         runtime.stop(container_id="arn:aws:ecs:task:abc")
+
+
+def test_fargate_uses_the_named_aws_profile_when_one_is_configured(monkeypatch):
+    # The server's own AWS_* env vars can belong to a different (e.g. S3-only) identity
+    # than the one allowed to drive ECS. An explicit profile is how the runtime opts out
+    # of those env vars — boto3 skips the env provider when a profile is named.
+    sessions = []
+
+    class FakeSession:
+        def __init__(self, profile_name=None):
+            sessions.append(profile_name)
+
+        def client(self, service, region_name=None):
+            return f"{service}-client"
+
+    import boto3
+
+    monkeypatch.setattr(boto3, "Session", FakeSession)
+    runtime = FargateRuntime(
+        region="us-east-1",
+        ecr_repository_uri=ECR_REPO,
+        execution_role_arn="arn:aws:iam::504509954111:role/verity-ecs-task-execution-role",
+        security_group="sg-abc",
+        profile="ops",
+    )
+
+    assert runtime.ecs == "ecs-client"
+    assert sessions == ["ops"]
+
+
+def test_fargate_reads_the_profile_from_the_environment(monkeypatch):
+    monkeypatch.setenv("VERITY_FARGATE_AWS_PROFILE", "ops")
+
+    runtime = _fargate_runtime_for_run()
+
+    assert runtime.profile == "ops"
+
+
+def test_fargate_is_running_is_true_only_for_a_running_task():
+    runtime = _fargate_runtime_for_run(ecs_client=FakeEcsClientForRun(task_statuses=["RUNNING"]))
+    assert runtime.is_running(container_id="arn:aws:ecs:task:abc") is True
+
+    runtime = _fargate_runtime_for_run(ecs_client=FakeEcsClientForRun(task_statuses=["STOPPED"]))
+    assert runtime.is_running(container_id="arn:aws:ecs:task:abc") is False
+
+
+def test_fargate_is_running_is_false_for_a_task_ecs_no_longer_knows():
+    class ForgetfulEcs:
+        def describe_tasks(self, *, cluster, tasks):
+            return {"tasks": [], "failures": [{"arn": tasks[0], "reason": "MISSING"}]}
+
+    runtime = _fargate_runtime_for_run(ecs_client=ForgetfulEcs())
+
+    assert runtime.is_running(container_id="arn:aws:ecs:task:abc") is False
+
+
+def test_fargate_is_running_raises_when_ecs_cannot_be_asked():
+    class UnreachableEcs:
+        def describe_tasks(self, *, cluster, tasks):
+            raise RuntimeError("AccessDeniedException")
+
+    runtime = _fargate_runtime_for_run(ecs_client=UnreachableEcs())
+
+    # "Could not ask" is not "not running" — the caller must not retire a deployment
+    # on the strength of a permissions error.
+    with pytest.raises(ContainerRuntimeError):
+        runtime.is_running(container_id="arn:aws:ecs:task:abc")
+
+
+def test_docker_is_running_reports_the_containers_state():
+    class FakeContainer:
+        def __init__(self, status):
+            self.status = status
+
+    class FakeContainers:
+        def __init__(self, status):
+            self._status = status
+
+        def get(self, container_id):
+            return FakeContainer(self._status)
+
+    class FakeDocker:
+        def __init__(self, status):
+            self.containers = FakeContainers(status)
+
+    assert DockerRuntime(client=FakeDocker("running")).is_running(container_id="c") is True
+    assert DockerRuntime(client=FakeDocker("exited")).is_running(container_id="c") is False
+
+
+def test_docker_is_running_is_false_for_a_container_docker_no_longer_has():
+    import docker.errors
+
+    class FakeContainers:
+        def get(self, container_id):
+            raise docker.errors.NotFound("no such container")
+
+    class FakeDocker:
+        containers = FakeContainers()
+
+    assert DockerRuntime(client=FakeDocker()).is_running(container_id="gone") is False
+
+
+def test_runtime_for_picks_the_runtime_that_created_the_container(monkeypatch):
+    monkeypatch.setenv("VERITY_FARGATE_ECR_URI", ECR_REPO)
+    monkeypatch.setenv("VERITY_FARGATE_EXECUTION_ROLE_ARN", "arn:aws:iam::1:role/r")
+    monkeypatch.setenv("VERITY_FARGATE_SECURITY_GROUP", "sg-abc")
+    # Deliberately the opposite of what the containers were made by: ownership comes
+    # from the id, not from whichever runtime the env var selects today.
+    monkeypatch.setenv("VERITY_CONTAINER_RUNTIME", "docker")
+
+    ecs_task = "arn:aws:ecs:us-east-1:504509954111:task/verity-cluster/abc"
+    assert isinstance(runtime_for(ecs_task), FargateRuntime)
+    assert isinstance(runtime_for("8f3c2a1b9d"), DockerRuntime)
 
 
 @pytest.mark.aws

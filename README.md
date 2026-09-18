@@ -98,7 +98,19 @@ Selecting `fargate` also requires four more env vars — `VERITY_FARGATE_ECR_URI
 default), and `VERITY_FARGATE_SUBNETS` (comma-separated; defaults to none, which then
 fails at task-launch time rather than at startup). `VERITY_FARGATE_REGION`,
 `VERITY_FARGATE_CLUSTER`, and `VERITY_FARGATE_LOG_GROUP` are optional and default to
-`us-east-1`, `verity-cluster`, and `/ecs/verity-model`.
+`us-east-1`, `verity-cluster`, and `/ecs/verity-model`. `VERITY_FARGATE_AWS_PROFILE` is
+optional too: set it when the server's `AWS_*` env vars belong to an identity (e.g. the S3
+artifact user) that has no ECS/ECR/EC2 rights, and the runtime will use that named profile
+instead.
+
+**A `live` deployment whose container has died no longer 502s forever.** When `/predict`
+cannot reach a container, it asks the runtime that created it (inferred from the container
+id, not from the current `VERITY_CONTAINER_RUNTIME`) whether it still exists. If it
+definitely does not, the row is marked `stopped` and the caller gets a 503 naming the fix;
+if the check itself fails, the row is left alone. `POST /model_versions/{id}/deploy` stands
+the production version up again from its stored artifact, using the currently selected
+runtime, and retires the row it replaces — which is also how a version moves from Docker to
+Fargate.
 
 **Falcon now detects and notifies, not just configures and exposes.** Two checks run inline,
 triggered by the events that already move data — no scheduler, no poller. `check_systemic`

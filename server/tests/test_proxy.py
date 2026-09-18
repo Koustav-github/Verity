@@ -332,3 +332,140 @@ def test_a_valid_outcome_is_saved_and_triggers_the_quality_check():
     assert response.status_code == 200
     assert store.saved_labels[0]["telemetry_event_id"] == 1
     assert store.checked == ["mv_1"]
+
+
+# --- a live row whose container has died ----------------------------------------------
+
+from main import get_blob_store, get_container_liveness, get_redeploy  # noqa: E402
+
+
+class UpdatingStore(FakeStore):
+    def __init__(self, version=None, deployment=None):
+        super().__init__(version, deployment)
+        self.updates = []
+
+    def update_deployment(self, *, deployment_id, **fields):
+        self.updates.append({"deployment_id": deployment_id, **fields})
+
+
+DOCKER_LIVE = {**LIVE, "container_id": "c_dead"}
+
+
+def _client_with_liveness(store, liveness):
+    client = _client(store, FakeSink(), FakeTransport(error=ConnectionError("refused")))
+    app.dependency_overrides[get_container_liveness] = lambda: liveness
+    return client
+
+
+def test_a_dead_container_retires_its_live_row_and_says_to_redeploy():
+    store = UpdatingStore(VERSION, DOCKER_LIVE)
+    client = _client_with_liveness(store, lambda container_id: False)
+
+    response = client.post("/users/u_1/models/fraud/predict", json={"instances": [[1.0]]})
+
+    # 503, not 502: nothing is there to answer, and retrying will not change that.
+    assert response.status_code == 503
+    assert "/model_versions/mv_1/deploy" in response.json()["detail"]
+    assert store.updates[0]["deployment_id"] == "dep_1"
+    assert store.updates[0]["status"] == "stopped"
+
+
+def test_a_running_container_that_failed_to_answer_stays_live():
+    store = UpdatingStore(VERSION, DOCKER_LIVE)
+    client = _client_with_liveness(store, lambda container_id: True)
+
+    response = client.post("/users/u_1/models/fraud/predict", json={"instances": [[1.0]]})
+
+    assert response.status_code == 502
+    assert store.updates == []
+
+
+def test_an_unanswerable_liveness_check_never_retires_a_row():
+    def cannot_tell(container_id):
+        raise RuntimeError("AccessDeniedException")
+
+    store = UpdatingStore(VERSION, DOCKER_LIVE)
+    client = _client_with_liveness(store, cannot_tell)
+
+    response = client.post("/users/u_1/models/fraud/predict", json={"instances": [[1.0]]})
+
+    assert response.status_code == 502
+    assert store.updates == []
+
+
+# --- POST /model_versions/{id}/deploy ---------------------------------------------------
+
+class RedeployStore:
+    def __init__(self, version):
+        self.version = version
+
+    def find_model_version(self, *, model_version_id):
+        return self.version
+
+    def find_manifest(self, *, model_version_id):
+        return {
+            "io_schema": {"n_features": 2},
+            "environment": {"python_version": "3.12"},
+            "framework": "sklearn",
+        }
+
+
+class FakeBlobStore:
+    def get(self, sha256):
+        assert sha256 == "abc123"
+        return b"artifact-bytes"
+
+
+def _redeploy_client(version, redeploy_fn):
+    app.dependency_overrides[get_metadata_store] = lambda: RedeployStore(version)
+    app.dependency_overrides[get_blob_store] = lambda: FakeBlobStore()
+    app.dependency_overrides[get_redeploy] = lambda: redeploy_fn
+    return TestClient(app)
+
+
+PRODUCTION = {"id": "mv_1", "status": "production", "artifact_sha256": "abc123"}
+
+
+def test_redeploy_stands_up_the_production_version_from_its_stored_artifact():
+    calls = []
+
+    def fake_redeploy(**kwargs):
+        calls.append(kwargs)
+        return {"id": "dep_2", "status": "live", "endpoint_url": "http://203.0.113.10:8000"}
+
+    response = _redeploy_client(PRODUCTION, fake_redeploy).post("/model_versions/mv_1/deploy")
+
+    assert response.status_code == 200
+    assert response.json()["endpoint_url"] == "http://203.0.113.10:8000"
+    assert calls[0]["model_version_id"] == "mv_1"
+    assert calls[0]["payload"] == b"artifact-bytes"
+    assert calls[0]["io_schema"] == {"n_features": 2}
+    assert calls[0]["framework"] == "sklearn"
+
+
+def test_redeploy_404s_for_an_unknown_version():
+    response = _redeploy_client(None, lambda **kwargs: None).post("/model_versions/mv_x/deploy")
+
+    assert response.status_code == 404
+
+
+def test_redeploy_refuses_a_version_that_is_not_production():
+    # /predict only ever routes to the production version, so serving any other one
+    # would stand up a container nothing can reach.
+    archived = {**PRODUCTION, "status": "archived"}
+
+    response = _redeploy_client(archived, lambda **kwargs: None).post("/model_versions/mv_1/deploy")
+
+    assert response.status_code == 409
+
+
+def test_a_failed_redeploy_reports_the_reason():
+    from serving.deploy import DeployError
+
+    def failing(**kwargs):
+        raise DeployError("Fargate run_task failed: RESOURCE:SUBNET")
+
+    response = _redeploy_client(PRODUCTION, failing).post("/model_versions/mv_1/deploy")
+
+    assert response.status_code == 502
+    assert "RESOURCE:SUBNET" in response.json()["detail"]
