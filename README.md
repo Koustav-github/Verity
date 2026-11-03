@@ -2,10 +2,11 @@
 
 **An AI automation tool that fast-tracks model deployment and monitoring.**
 
-Generate one API key for your organization, install the SDK, and Verity automates
+Sign up, start a workspace, invite your team with a link, install the SDK, and Verity automates
 everything between a trained model and a monitored production service: it evaluates the
 model, gates promotion on the results, registers the version that passes, stands it up
-behind a callable endpoint, and switches on monitoring the moment it serves live traffic.
+behind a callable endpoint once the workspace owner deploys it, and switches on monitoring the
+moment it serves live traffic.
 
 Verity serves the promoted version itself — one container per version, with the request
 schema derived from the model rather than hand-written. If you'd rather host the model in
@@ -28,7 +29,7 @@ five minutes.
 
 All four V1 agents are built. Hawkeye (identification), Nat (evaluation), Fury (registry),
 and Falcon (observability) are implemented and tested — 255 server tests + 48 SDK tests, TDD
-throughout, plus container serving on top of them. One call, `verity.assemble(model, name=..., user_id=..., X_test=..., y_test=...)`,
+throughout, plus container serving on top of them. One call, `verity.assemble(model, workspace=..., name=..., X_test=..., y_test=...)`,
 runs the whole chain: identify the framework and task, evaluate against a labeled holdout with
 quality and systemic metrics (latency, memory, CPU, GPU) gating equally, promote straight to
 `production` on a pass while archiving whatever version it replaces, and switch monitoring on
@@ -52,7 +53,7 @@ each brings its own metric set; none of them is being half-built now.
 **api-fication is built.** A version promoted to `production` is now built into its own
 container image — from the training environment the SDK captured at upload, so a pickle is
 never loaded against a different scikit-learn than wrote it — started, health-checked, and
-served behind `POST /users/{user_id}/models/{name}/predict`. The request schema is derived from
+served behind `POST /workspaces/{slug}/models/{name}/predict`. The request schema is derived from
 the model's own introspected surface (`n_features`, `feature_names`, `classes`), never guessed.
 Promoting a new version tears down the container it replaced.
 
@@ -218,17 +219,25 @@ model — with a URL you can POST to.
 > acceptable resting state. The orchestrator step (k8s, sidecars, cross-OS agents) is genuinely
 > still V6; only the container step comes forward.
 
-### V1.5 — Multi-tenant foundation
+### V1.5 — Workspaces and accounts
 **Goal:** "More than one developer, more than one model."
 
-- Organization / user / API key issuance — one org-scoped key
-- Per-org model isolation; free-tier quota (2 monitored models)
-- Rate limiting; agent-run audit trail
+Built, replacing the original plan of organizations sharing one API key. See
+`docs/superpowers/specs/2026-11-04-cloud-workspaces-auth-design.md`.
 
-- **MCP:** `secrets` (credential broker — agents never hold raw customer credentials)
-- **Stores:** relational + cache
-- **Tables:** `organization` · `user` · `api_key` · `quota` · `audit_log`
-- **Components:** auth service · key issuance · rate limiter · tenant scoping middleware
+- Real signup with email verification and password reset; JWT access tokens and rotating refresh
+  tokens, in FastAPI, with users in Postgres
+- A person starts a workspace and others join by invite link. Owner and member roles
+- Every model and version belongs to a workspace, and every route requires a login
+- Deploying is the paid step: owner only, behind `accounts/entitlements.py`, which the payment
+  gateway will replace. Until then it's a flag set by hand
+
+**Not public yet:** uploaded pickles are opened in the API process with its credentials, so
+evaluation has to be isolated before strangers can upload. Hosting, closing the public port on
+Fargate tasks, and an upload size limit come with that work.
+
+**Still to come:** production credentials for callers of `/predict`, with the payment work. Rate
+limiting beyond the auth routes, quotas, and an audit trail.
 
 ### V2 — MCP Fabric
 **Goal:** "Integrations are configuration, not code."
@@ -356,7 +365,7 @@ Each gets decided when the version that needs it is built.
 | API server | Public HTTP surface | V1 |
 | Relational store | Orgs, models, versions, manifests, eval reports, configs | V1 |
 | Cache | Sessions, rate-limit counters, capability cache | V1.5 |
-| Auth service | Org/user/API-key issuance and verification | V1.5 |
+| Auth service | Signup, login, workspaces and invite links (`server/accounts/`) | V1.5 |
 | Secrets broker | Holds customer credentials so agents never do | V1.5 |
 | Object store | Model artifacts, test sets, eval payloads | V2 |
 | Analytics store | High-volume telemetry, time-series aggregation | V3 |
@@ -370,7 +379,7 @@ Each gets decided when the version that needs it is built.
 
 ## If picking a single public MVP
 
-> "One API key. Hand Verity a trained model and get back a monitored endpoint — evaluated,
+> "One workspace. Hand Verity a trained model and get back a monitored endpoint — evaluated,
 > gated, served, and watched, automatically, in under five minutes."
 
 Focused enough to build in a few months; broad enough to grow into a full deployment-and-

@@ -126,6 +126,12 @@ real database, because a mistake here publishes password hashes.
 **Signup:** full name, email, password. Sends a verification link valid for 24 hours. Login
 is refused until the email is verified, with a way to resend the link.
 
+**Verification:** the link carries the password and name of the signup that requested it, and only
+works for someone who enters that password. An unverified signup proves nothing about who owns an
+address, so a link alone can't set anything: otherwise an attacker could register a victim's email
+in advance, or request a link with their own password and wait for the victim to open it. Resend
+takes a password for the same reason.
+
 **Tokens:**
 
 - Access token: JWT, HS256, 15 minutes, signed with `VERITY_JWT_SECRET`. The server refuses
@@ -161,9 +167,15 @@ domain.
 | `POST /auth/reset-password` | Set a new password and revoke all of the user's refresh tokens |
 | `GET /me` | Current user and their workspaces |
 
-Signup, resend and forgot-password respond identically whether or not the email exists.
-Rate-limit the unauthenticated auth routes per IP and per email. An in-process limiter is
-acceptable while the API runs as one instance.
+Signup, resend and forgot-password respond identically whether or not the email exists. Resend and
+forgot-password do their work after responding, so neither timing nor a failed send reveals
+anything. Signup reports a failed send, because telling someone to check their inbox when nothing
+is coming leaves them stuck, and it attempts a send for known and unknown emails alike.
+
+Rate-limit the unauthenticated auth routes per IP and per email. Login counts only failures, at 10
+per email and address, 30 per address and 100 per email in 15 minutes, because a low per-email cap
+is a way for a stranger to lock someone out. An in-process limiter is acceptable while the API runs
+as one instance.
 
 **Email:** extend the existing SES code in `agents/brain4/falcon/email.py` into something both
 Falcon and auth can use. `VERITY_EMAIL_BACKEND=console` logs messages instead of sending them,
@@ -179,6 +191,9 @@ than silently not sending. Links are built from `VERITY_WEB_URL`.
   and always grants `member`. Only its hash is stored, so the full link is shown once, at
   creation. The owner can revoke links and remove members. A member can leave. The owner can't
   leave.
+- **Removing someone ends all of the workspace's links.** A reusable link isn't tied to a person, so
+  the removed person could otherwise rejoin, from another account if need be. The owner makes a new
+  link for anyone still waiting. Leaving by choice ends nothing.
 - **Joining:** a visitor sees the workspace name and who invited them. If logged out, they sign
   up or log in and return to the same link, including through email verification. Accepting
   twice is harmless. Expired or revoked links show a clear message (HTTP 410).
@@ -249,7 +264,8 @@ auth code.
 | `/verify`, `/forgot-password`, `/reset-password` | Token flows |
 | `/join/[token]` | Invite preview and accept |
 | `/workspaces` | The user's workspaces; create one |
-| `/w/[slug]` | The existing Upload and Models tabs, moved from `app/page.tsx`, with the "user id" field removed |
+| `/w/[slug]` | The upload form, moved from `app/page.tsx`, with the "user id" field removed |
+| `/w/[slug]/models` | The existing registry |
 | `/w/[slug]/members` | Members, and for the owner, invite links |
 
 - `/` redirects to `/login` or the user's workspaces.

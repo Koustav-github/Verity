@@ -9,13 +9,34 @@ for a read.
 """
 
 
+import re
+
+_URL = re.compile(r"https?://\S+")
+
+_PUBLIC_DEPLOYMENT_FIELDS = (
+    "id",
+    "model_version_id",
+    "image_tag",
+    "status",
+    "error",
+    "created_at",
+    "stopped_at",
+)
+
+
 def public_deployment(deployment):
     """A deployment as clients may see it. The container has no login of its own, and /predict is
-    the door that checks who's calling, so its address and port stay on the server."""
+    the door that checks who's calling, so its address and port stay on the server.
+
+    An allowlist, so that a column added later is private until someone decides otherwise. Error
+    text is scrubbed too: it comes from Docker and AWS, and may name the address."""
     if deployment is None:
         return None
-    hidden = ("endpoint_url", "host_port", "container_id")
-    return {key: value for key, value in deployment.items() if key not in hidden}
+    shown = {key: deployment[key] for key in _PUBLIC_DEPLOYMENT_FIELDS if key in deployment}
+    error = shown.get("error")
+    if isinstance(error, dict) and isinstance(error.get("message"), str):
+        shown["error"] = {**error, "message": _URL.sub("[model container]", error["message"])}
+    return shown
 
 
 def list_models(*, workspace_id, metadata_store):

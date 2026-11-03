@@ -10,7 +10,8 @@ it cannot browse models you uploaded before, because no read endpoint exists ser
 
 The server must be running on `http://localhost:8000` first (see [`../server/README.md`](../server/README.md)) —
 the browser calls it directly, with no Next.js API route in between. CORS on the server is
-scoped to `localhost:3000`, so use that port.
+scoped to `localhost:3000`, so use that port, and use `localhost` rather than `127.0.0.1`: the
+session cookie only travels between the two if they share a site.
 
 ```bash
 npm install

@@ -258,3 +258,32 @@ def test_version_detail_does_not_reveal_the_containers_own_address():
             "image_tag": "verity:mv_1",
         }
     ) == {"id": "dep_1", "status": "live", "image_tag": "verity:mv_1"}
+
+
+def test_only_known_fields_of_a_deployment_reach_clients():
+    from registry import public_deployment
+
+    # An allowlist, so a column added later is private until someone decides otherwise.
+    assert public_deployment({"id": "dep_1", "status": "live", "new_secret_column": "x"}) == {
+        "id": "dep_1",
+        "status": "live",
+    }
+
+
+def test_a_container_address_inside_an_error_message_does_not_reach_clients():
+    from registry import public_deployment
+
+    shown = public_deployment(
+        {
+            "id": "dep_1",
+            "status": "stopped",
+            "error": {
+                "type": "ContainerGone",
+                "message": "ConnectError from http://203.0.113.10:8000",
+            },
+        }
+    )
+
+    assert "203.0.113.10" not in str(shown)
+    assert shown["error"]["type"] == "ContainerGone"
+    assert "ConnectError" in shown["error"]["message"]

@@ -71,11 +71,6 @@ def get_build_artifact():
     return partial(build_artifact, blob_store=get_blob_store(), metadata_store=metadata_store)
 
 @lru_cache
-def get_metadata_store():
-    return SupabaseMetadataStore()
-
-
-@lru_cache
 def get_telemetry_sink():
     sink = TelemetrySink(metadata_store=get_metadata_store())
     sink.start()
@@ -348,7 +343,7 @@ async def predict(
             metadata_store.update_deployment(
                 deployment_id=deployment["id"],
                 status="stopped",
-                error={"type": "ContainerGone", "message": f"{type(exc).__name__} from {deployment['endpoint_url']}"},
+                error={"type": "ContainerGone", "message": f"{type(exc).__name__} from the model container"},
             )
             raise HTTPException(
                 503,

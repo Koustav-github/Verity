@@ -884,8 +884,8 @@ client/public/demo/          a pre-baked model.pkl + fixture.pkl (generated once
 ```
 
 Two backend gaps this surfaced and fixed, not just the UI itself: `server/main.py` had **no
-CORS configuration at all** (`main.py:26-31` adds it, scoped to `localhost:3000` — no auth
-exists yet, so this is intentionally not `allow_origins=["*"]`), and the root `.gitignore`'s
+CORS configuration at all** (`main.py` adds it, from `VERITY_WEB_ORIGINS`; the refresh cookie
+needs credentials allowed, so this can never be `allow_origins=["*"]`), and the root `.gitignore`'s
 bare `demo/` pattern was silently matching `client/public/demo/` too — the same *category*
 of bug as `verity/tests` being gitignored project-wide (§11), scoped to `/demo/` (root-anchored)
 once found.
@@ -934,6 +934,36 @@ correctly for both the passing and the failing version, and a presigned artifact
 produced a real, working `200` download of the actual pickled bytes.
 
 ---
+
+## 10a. Accounts and workspaces — `server/accounts/`
+
+This supersedes every "no auth until V1.5" note elsewhere in this document, and the description of
+deploying on promotion in sections 3, 9 and 12. Promotion now stops at `production`, and
+`POST /model_versions/{id}/deploy` is the only way to deploy. Paths given there as
+`/users/{user_id}/...` are now `/workspaces/{slug}/...`.
+
+| File | Responsibility |
+|---|---|
+| `security.py` | Argon2id passwords, 15-minute JWTs, and opaque tokens stored only as hashes |
+| `store.py` | `SupabaseAccountStore`: users, workspaces, memberships, invites, tokens |
+| `routes.py` | signup, verify, login, refresh, logout, password reset, `/me` |
+| `workspace_routes.py` | workspaces, members, invite links |
+| `access.py` | `Access`, the one place routes ask what the caller may reach |
+| `entitlements.py` | `can_deploy`, the one place the payment gateway replaces |
+| `ratelimit.py` | in-process limiter, enough while the API runs as one instance |
+
+Three decisions worth knowing before changing any of this:
+
+- **Membership is read on every request, never stored in the token.** Removing someone takes
+  effect on their next call, however long their access token has left.
+- **Non-members get 404, not 403,** with the same body as for something that doesn't exist, so
+  ids and slugs can't be probed. 403 is only for a member attempting an owner's action.
+- **A verification link and its password are only useful together.** See `email_token` in
+  `Schemas.md`.
+
+Clients never see a container's own address: `registry.public_deployment` is an allowlist. The
+container has no login, and `/predict` is the door that checks who's calling. Fargate tasks still
+have a public port, closed in the follow-up work the design doc lists.
 
 ## 11. Repo-hygiene bugs found by building the system, not by looking for them
 

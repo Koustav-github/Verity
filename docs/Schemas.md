@@ -42,8 +42,9 @@ The logical model, stable across versions.
 | Column | Type | Notes |
 |---|---|---|
 | `id` | text PK | `mdl_…` |
-| `user_id` | text | owns this model; `UNIQUE (user_id, name)` — a name is unique per user, not globally, until `org_id` replaces `user_id` as the tenancy boundary at V1.5 |
-| `name` | text | unique per user today (see `user_id`'s note); becomes unique per org at V1.5 |
+| `workspace_id` | text FK | owns this model; `UNIQUE (workspace_id, name)` |
+| `created_by` | text FK | the `app_user` whose upload created it |
+| `name` | text | unique per workspace |
 | `model_class` | text | `ML` · `DL` · `RL` · `LLM_APP` · `RAG` · `AGENTIC` |
 | `task_type` | text | Atlas lookup key, e.g. `binary_classification` |
 | `created_at` | timestamptz | |
@@ -67,7 +68,8 @@ unchanged artifact dedupes; any byte change is inherently a new version.
 | `id` | text PK | ✅ | `mv_…` |
 | `artifact_sha256` | text | ✅ | unique per model; the version identity |
 | `artifact_uri` | text | ✅ | where it lives (not necessarily custody) |
-| `user_id` | text | ✅ | tenancy key until `org_id` replaces it at V1.5 |
+| `workspace_id` | text FK | ✅ | on the version itself because a version exists before it's linked to a model, and `/model_versions/...` routes authorize against it |
+| `uploaded_by` | text FK | ✅ | the `app_user` who uploaded it |
 | `args` | jsonb | ✅ | whatever the caller passed alongside the artifact |
 | `status` | text | ✅ | `pending` · `staging` · `staging_failed` · `production` · `archived` |
 | `model_id` | text FK → `model` | ✅ | added later, by `d4a729c6e153` |
@@ -322,32 +324,49 @@ an accepted gap in the design spec, not solved here.
 
 ---
 
-## V1.5 — Multi-tenancy
+## V1.5 — Accounts and workspaces
 
-### `organization`
-`id` · `name` · `plan` · `created_at`
+Row-level security is on, with no policies, for every table in `public`. Supabase serves that
+schema over REST: the server's secret key bypasses RLS, and the publishable key reads nothing.
 
-### `user`
-`id` · `org_id` · `email` · `role` · `created_at`
-
-### `api_key`
-One org-scoped key, per the product definition.
+### `app_user`
+`user` is reserved in Postgres.
 
 | Column | Type | Notes |
 |---|---|---|
-| `id` | text PK | `key_…` |
-| `org_id` | text FK | |
-| `key_hash` | text | **hash only** — the raw key is shown once at issuance and never stored |
-| `prefix` | text | first 8 chars, for identifying a key in the UI without revealing it |
-| `last_used_at` | timestamptz | |
-| `revoked_at` | timestamptz | |
+| `id` | text PK | `usr_…` |
+| `email` | text | unique, stored lowercase |
+| `full_name` | text | |
+| `password_hash` | text | Argon2id |
+| `email_verified_at` | timestamptz | login is refused while null |
+| `sessions_revoked_at` | timestamptz | refresh tokens created before this are refused |
 
-### `quota`
-`org_id` · `monitored_models_limit` (2 on free tier) · `monitored_models_used` ·
-`requests_per_minute`
+### `workspace`
+`id` (`ws_…`) · `name` · `slug` (unique, never changes) · `owner_id` · `deploy_enabled` (default
+false; read only by `accounts/entitlements.py`) · `created_at`
 
-### `audit_log`
-`id` · `org_id` · `actor` · `action` · `target` · `metadata` · `occurred_at`
+### `workspace_member`
+`workspace_id` · `user_id` (primary key on the pair) · `role` (`owner` or `member`) · `joined_at`
+
+### `workspace_invite`
+Reusable for 7 days. An owner removing someone revokes all of a workspace's links, because a
+reusable link isn't tied to a person.
+
+`id` (`inv_…`) · `workspace_id` · `token_hash` · `created_by` · `expires_at` · `revoked_at` ·
+`created_at`
+
+### `refresh_token`
+`id` (`rt_…`) · `user_id` · `family_id` · `token_hash` · `expires_at` · `revoked_at` · `created_at`.
+Rotated on every use. Reusing a rotated token revokes its family, after a 10-second grace for two
+callers racing a rotation.
+
+### `email_token`
+`id` (`et_…`) · `user_id` · `purpose` (`verify` or `reset`) · `token_hash` · `expires_at` · `used_at`
+· `pending_password_hash` · `pending_full_name` · `created_at`.
+
+A verification link carries the password and name of the signup that requested it, applied only
+if the person holding the link enters that password. An unverified signup proves nothing about
+who owns the address, so neither a link nor a password alone may set anything.
 
 ---
 

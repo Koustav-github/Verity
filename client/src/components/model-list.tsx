@@ -62,7 +62,7 @@ export function ModelList({
                     }`}
                   >
                     {model.model_class ?? "—"}
-                    {model.production_version_id ? " · serving" : " · not serving"}
+                    {model.production_version_id ? " · promoted" : " · not promoted"}
                   </span>
                 </button>
               </li>

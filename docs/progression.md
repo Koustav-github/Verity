@@ -391,3 +391,35 @@ the record is being maintained after the reboot
       how long a *leaked* URL keeps working; it does not gate who can mint one. Same
       standing "no auth until V1.5" decision every other route already carries, named
       here because this is the first route that hands back the underlying file.
+
+13. Verity becomes a hosted product: real accounts, workspaces joined by invite link, every route
+    behind a login, and deploying as the step people pay for. Design in
+    `docs/superpowers/specs/2026-11-04-cloud-workspaces-auth-design.md`.
+    - **Replaces the old V1.5 plan.** That was organizations sharing one API key. This is
+      workspaces, with no API keys: a shared key can't say who did what, and removing one person
+      would mean replacing it for everyone. Production callers of `/predict` still need a
+      credential, which comes with the payment work.
+    - **Promotion stopped deploying.** Deploying is now an explicit step for the owner behind
+      `accounts/entitlements.py`. A promoted version doesn't replace what's serving until it's
+      deployed, so a retrain can't take an endpoint down by itself.
+    - **`tests/test_route_auth.py` walks every route** and fails if one answers without a token,
+      so a new route is protected by default. Its first version silently skipped everything in an
+      included router, because this FastAPI version keeps those as one wrapped entry. A test that
+      the walk sees everything in the OpenAPI schema caught that and now guards it.
+    - **An automated security review changed the design, not just the code.** A verification link
+      used to set nothing but a flag, leaving the first signup's password in place, so anyone could
+      register a victim's email in advance. Tying each link to its signup's password wasn't
+      enough either: an attacker could request a link with their own password and wait for the
+      victim to open it. So the verify page now asks for the password, and a link and a password
+      are only useful together. That also stops mail scanners verifying accounts by opening links.
+      Reusable invite links had the same kind of gap: a removed member could simply rejoin, even
+      from a new account, so removal now ends all of a workspace's links.
+    - **Live-verified on a stand-in, not on real Supabase.** Nineteen acceptance steps passed in
+      real Chrome against real Postgres migrated by the real Alembic chain, with S3, the LLM and
+      container builds faked. The store ran through a SQL adapter rather than PostgREST, so
+      PostgREST's handling of these queries, real Supabase, and real SES delivery are not yet
+      verified.
+    - **Accepted risk, and the blocker for launch:** `orchestrator.py` opens uploaded pickles in
+      the API process with every credential, so anyone holding an invite link can run code on the
+      server. Fine among trusted people; not fine for open signup. Tracked as the follow-up in the
+      design doc, with hosting, the open Fargate port, and an upload size limit.
