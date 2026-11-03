@@ -31,6 +31,9 @@ dependencies = [
     # Local container runtime for api-fication. Kept behind serving/runtime.py's
     # interface, so a cloud runner later is a new class rather than a dependency swap.
     "docker>=7.1.0",
+    "pyjwt>=2.8",
+    "argon2-cffi>=23.1",
+    "email-validator>=2.1",
 ]
 
 [project.optional-dependencies]
