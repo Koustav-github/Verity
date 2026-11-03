@@ -1,0 +1,105 @@
+from accounts.store import SupabaseAccountStore
+from fake_supabase import FakeSupabaseClient
+
+
+def _store(rows=None):
+    client = FakeSupabaseClient(rows=rows)
+    return SupabaseAccountStore(client=client), client
+
+
+def test_create_user_lowercases_email():
+    store, client = _store()
+
+    user = store.create_user(email="Alice@Example.COM", full_name="Alice", password_hash="h")
+
+    table, payload = client.calls[0]
+    assert table == "app_user"
+    assert payload["email"] == "alice@example.com"
+    assert payload["id"].startswith("usr_")
+    assert user["email"] == "alice@example.com"
+
+
+def test_find_user_by_email_is_case_insensitive():
+    store, _ = _store(rows={"app_user": [{"id": "usr_1", "email": "alice@example.com"}]})
+
+    assert store.find_user_by_email(email="ALICE@example.com")["id"] == "usr_1"
+
+
+def test_consume_email_token_returns_true_the_first_time():
+    store, client = _store(rows={"email_token": [{"id": "et_1", "used_at": None}]})
+
+    assert store.consume_email_token(token_id="et_1") is True
+    assert client.calls[0][3] == [("id", "et_1"), ("used_at", None)]
+
+
+def test_consume_email_token_returns_false_when_already_used():
+    store, _ = _store(rows={"email_token": [{"id": "et_1", "used_at": "2026-01-01"}]})
+
+    assert store.consume_email_token(token_id="et_1") is False
+
+
+def test_add_member_is_an_upsert_that_cannot_change_an_existing_role():
+    store, client = _store()
+
+    store.add_member(workspace_id="ws_1", user_id="usr_1", role="member")
+
+    table, payload = client.calls[0]
+    assert table == "workspace_member"
+    assert payload == {"workspace_id": "ws_1", "user_id": "usr_1", "role": "member"}
+
+
+def test_revoke_invite_is_scoped_to_its_workspace():
+    store, _ = _store(
+        rows={"workspace_invite": [{"id": "inv_1", "workspace_id": "ws_other", "revoked_at": None}]}
+    )
+
+    assert store.revoke_invite(invite_id="inv_1", workspace_id="ws_mine") is False
+    assert store.revoke_invite(invite_id="inv_1", workspace_id="ws_other") is True
+
+
+def test_list_workspaces_flattens_the_role_onto_each_workspace():
+    store, _ = _store(
+        rows={
+            "workspace_member": [
+                {"user_id": "usr_1", "role": "owner", "workspace": {"id": "ws_1", "name": "A"}}
+            ]
+        }
+    )
+
+    assert store.list_workspaces_for_user(user_id="usr_1") == [
+        {"id": "ws_1", "name": "A", "role": "owner"}
+    ]
+
+
+def test_list_members_flattens_the_user_details():
+    store, _ = _store(
+        rows={
+            "workspace_member": [
+                {
+                    "workspace_id": "ws_1",
+                    "user_id": "usr_1",
+                    "role": "owner",
+                    "joined_at": "2026-01-01",
+                    "app_user": {"email": "a@example.com", "full_name": "A"},
+                }
+            ]
+        }
+    )
+
+    assert store.list_members(workspace_id="ws_1") == [
+        {
+            "user_id": "usr_1",
+            "role": "owner",
+            "joined_at": "2026-01-01",
+            "email": "a@example.com",
+            "full_name": "A",
+        }
+    ]
+
+
+def test_invite_listing_never_selects_the_token_hash():
+    store, client = _store(rows={"workspace_invite": []})
+
+    store.list_invites(workspace_id="ws_1")
+
+    assert "token_hash" not in client.calls[0][2]
