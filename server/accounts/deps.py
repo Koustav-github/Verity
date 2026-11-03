@@ -6,11 +6,17 @@ from accounts import security
 from accounts.ratelimit import SlidingWindowLimiter
 from accounts.store import SupabaseAccountStore
 from email_delivery import send_email
+from storage.models.supabase import SupabaseMetadataStore
 
 
 @lru_cache
 def get_account_store():
     return SupabaseAccountStore()
+
+
+@lru_cache
+def get_metadata_store():
+    return SupabaseMetadataStore()
 
 
 @lru_cache

@@ -13,7 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from typing import Callable, Literal
 
 from accounts import security
+from accounts.deps import get_metadata_store
 from accounts.routes import router as auth_router
+from accounts.workspace_routes import router as workspace_router
 from orchestrator import build_artifact
 from storage.models.s3 import S3BlobStore
 from storage.models.supabase import SupabaseMetadataStore
@@ -45,6 +47,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(workspace_router)
 
 # Relational storage at V1 (Schemas.md moves telemetry to the analytics store at V3), so
 # the read path caps what it pulls. `truncated` in the response says when this bit.

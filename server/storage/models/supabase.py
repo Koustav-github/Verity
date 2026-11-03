@@ -74,6 +74,10 @@ class SupabaseMetadataStore:
         )
         return result.data[0] if result.data else None
 
+    def find_model_by_id(self, *, model_id):
+        result = self.client.table("model").select("*").eq("id", model_id).execute()
+        return result.data[0] if result.data else None
+
     def find_model_version_by_hash(self, *, model_id, sha256):
         result = (
             self.client.table("model_version")
