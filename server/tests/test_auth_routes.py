@@ -882,6 +882,26 @@ def test_releasing_a_reservation_gives_the_slot_back():
     assert limiter.reserve(limits, window=60) is True
 
 
+def test_reloading_pages_often_does_not_end_a_session(client, env):
+    # Every page load refreshes, so someone working normally does this all day, and a whole
+    # office can share one address. Being rate limited here would look like being logged out.
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    _login(client)
+
+    codes = [client.post("/auth/refresh").status_code for _ in range(60)]
+
+    assert set(codes) == {200}
+
+
+def test_refreshing_is_still_limited_eventually(client, env):
+    _, _, limiter = env
+    for _ in range(600):
+        limiter.hit("refresh:ip:testclient", limit=600, window=900)
+
+    assert client.post("/auth/refresh").status_code == 429
+
+
 def test_get_me_requires_a_token(client):
     assert client.get("/me").status_code == 401
 

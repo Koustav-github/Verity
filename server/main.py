@@ -152,7 +152,8 @@ async def ingest(
     build_artifact_fn: Callable = Depends(get_build_artifact),
     access=Depends(get_access),
 ):
-    # Before reading the upload, so someone with no access can't make the server hold it.
+    # Before loading the upload into memory. FastAPI has already spooled the body by this point,
+    # so this doesn't bound its size; an upload limit is part of the pre-launch follow-up.
     workspace_id = access.workspace(workspace)["id"]
     payload = await artifact.read()
     # No fixture means no eval: the version is stored and identified, and stays

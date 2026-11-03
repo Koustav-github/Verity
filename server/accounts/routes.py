@@ -26,6 +26,9 @@ REFRESH_RACE_GRACE_SECONDS = 10
 RATE_WINDOW_SECONDS = 15 * 60
 RATE_LIMIT_PER_IP = 30
 RATE_LIMIT_PER_EMAIL = 10
+# Far higher, because every page load refreshes and an office can share an address. Hitting a
+# limit here looks to the person like being logged out for no reason.
+REFRESH_LIMIT_PER_IP = 600
 # Failed logins only, so using the product never counts against anyone. One address guessing
 # at one account is stopped quickly. The per-email cap is far higher because it's what a
 # stranger could otherwise use to lock someone out of their own account on purpose.
@@ -388,7 +391,10 @@ def refresh(
     accounts=Depends(get_account_store),
     limiter=Depends(get_rate_limiter),
 ):
-    _limit(request, limiter, "refresh")
+    if not limiter.hit(
+        f"refresh:ip:{_client_host(request)}", limit=REFRESH_LIMIT_PER_IP, window=RATE_WINDOW_SECONDS
+    ):
+        raise _error(429, "rate_limited", "Too many attempts. Please wait a few minutes.")
     expired = _error(401, "session_expired", "Your session has ended. Log in again.")
 
     token_from_body = body.refresh_token if body else None
