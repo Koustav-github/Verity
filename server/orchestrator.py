@@ -18,7 +18,6 @@ def build_artifact(
     find_existing_fn=None,
     register_fn=None,
     configure_fn=None,
-    deploy_fn=None,
     introspect_fn=None,
     fixture_payload=None,
     fixture_descriptor=None,
@@ -27,7 +26,6 @@ def build_artifact(
 ):
     identify_fn = identify_fn or _default_identify
     introspect_fn = introspect_fn or _default_introspect
-    deploy_fn = deploy_fn or _default_deploy
     evaluate_fn = evaluate_fn or _default_evaluate
     find_existing_fn = find_existing_fn or _default_find_existing
     register_fn = register_fn or _default_register
@@ -133,17 +131,6 @@ def build_artifact(
             metadata_store=metadata_store,
         )
 
-    deployment = None
-    if registration["status"] == "production":
-        deployment = _deploy(
-            deploy_fn=deploy_fn,
-            model_version_id=model_version_id,
-            payload=payload,
-            manifest=manifest,
-            metadata_store=metadata_store,
-            archived_model_version_id=registration["archived_model_version_id"],
-        )
-
     return {
         "model_version_id": model_version_id,
         "artifact_uri": artifact_uri,
@@ -154,7 +141,9 @@ def build_artifact(
         "deduplicated": False,
         "archived_model_version_id": registration["archived_model_version_id"],
         "monitoring_config": monitoring_config,
-        "deployment": deployment,
+        # Promotion ends here. Deploying is a separate, paid step the workspace owner takes;
+        # see POST /model_versions/{id}/deploy.
+        "deployment": None,
     }
 
 
@@ -212,37 +201,6 @@ def _introspect(*, introspect_fn, payload):
         return None
 
 
-def _deploy(
-    *, deploy_fn, model_version_id, payload, manifest, metadata_store,
-    archived_model_version_id,
-):
-    """Stand the promoted version up, but never at the cost of the promotion itself.
-
-    Identical contract to _configure_monitoring, for an identical reason: this runs
-    AFTER the version is already `production`. A build failure must not 500 a request
-    whose promotion genuinely succeeded. The caller gets a null deployment — visible
-    rather than fabricated — and a `failed` row records why.
-
-    Skipped entirely when introspection produced nothing: serving a model whose input
-    contract is unknown would mean guessing it, and a wrong guess returns confident
-    nonsense rather than an error.
-    """
-    if not manifest.get("io_schema"):
-        return None
-    try:
-        return deploy_fn(
-            model_version_id=model_version_id,
-            payload=payload,
-            io_schema=manifest["io_schema"],
-            environment=manifest.get("environment") or {},
-            framework=manifest.get("framework"),
-            metadata_store=metadata_store,
-            archived_model_version_id=archived_model_version_id,
-        )
-    except Exception:  # noqa: BLE001
-        return None
-
-
 def _default_identify(model):
     from agents.brain1.hawkeye.identify import identify
 
@@ -278,9 +236,3 @@ def _default_introspect(payload):
     from execution.sandbox import introspect
 
     return introspect(model_payload=payload)
-
-
-def _default_deploy(**kwargs):
-    from serving.deploy import deploy
-
-    return deploy(**kwargs)

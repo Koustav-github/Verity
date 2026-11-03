@@ -854,3 +854,31 @@ def test_find_deployment_returns_none_when_never_deployed():
     store = SupabaseMetadataStore(client=fake_client)
 
     assert store.find_deployment(model_version_id="mv_1") is None
+
+
+def test_find_live_deployment_for_model_looks_across_all_of_its_versions():
+    fake_client = FakeSupabaseClient(
+        rows={
+            "model_version": [
+                {"id": "mv_1", "model_id": "mdl_1"},
+                {"id": "mv_2", "model_id": "mdl_1"},
+                {"id": "mv_other", "model_id": "mdl_2"},
+            ],
+            "deployment": [
+                {"id": "dep_old", "model_version_id": "mv_1", "status": "live", "created_at": "1"},
+                {"id": "dep_new", "model_version_id": "mv_2", "status": "live", "created_at": "2"},
+                {"id": "dep_off", "model_version_id": "mv_2", "status": "stopped", "created_at": "3"},
+                {"id": "dep_x", "model_version_id": "mv_other", "status": "live", "created_at": "4"},
+            ],
+        }
+    )
+    store = SupabaseMetadataStore(client=fake_client)
+
+    assert store.find_live_deployment_for_model(model_id="mdl_1")["id"] == "dep_new"
+
+
+def test_find_live_deployment_for_model_returns_none_when_nothing_is_live():
+    fake_client = FakeSupabaseClient(rows={"model_version": [], "deployment": []})
+    store = SupabaseMetadataStore(client=fake_client)
+
+    assert store.find_live_deployment_for_model(model_id="mdl_1") is None

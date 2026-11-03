@@ -1,8 +1,10 @@
+import inspect
 import hashlib
 
 import cloudpickle
 import pytest
 
+import orchestrator
 from orchestrator import build_artifact
 
 # All the fixture-model tests below share this exact payload, so its real digest is a
@@ -589,7 +591,7 @@ def test_an_upload_with_no_fixture_is_never_monitored():
     assert result["status"] == "pending"
 
 
-# --- api-fication: introspection at ingest, deploy on promotion --------------------
+# --- api-fication: introspection at ingest --------------------
 
 def _build(**overrides):
     """Run build_artifact with every collaborator faked, overriding as needed."""
@@ -608,7 +610,6 @@ def _build(**overrides):
                                     "classes": [0, 1], "has_predict_proba": True},
         "find_existing_fn": no_existing,
         "register_fn": fake_register,
-        "deploy_fn": lambda **kw: {"id": "dep_1", "status": "live"},
     }
     kwargs.update(overrides)
     return kwargs["metadata_store"], build_artifact(**kwargs)
@@ -638,94 +639,17 @@ def test_a_failing_introspection_does_not_stop_the_pipeline():
     assert result["status"] == "pending"
 
 
-def test_deploy_fires_when_a_version_reaches_production():
-    calls = []
-
-    def recording_deploy(**kwargs):
-        calls.append(kwargs)
-        return {"id": "dep_1", "status": "live"}
-
-    def register_with_archive(**kwargs):
-        return {"model_id": "mdl_123", "status": "production",
-                "archived_model_version_id": "mv_old"}
-
+def test_promotion_does_not_deploy():
+    # Deploying is what people pay for, so promoting a model must never start one by itself.
     _, result = _build(
-        register_fn=register_with_archive,
-        evaluate_fn=passing_eval,
-        fixture_payload=cloudpickle.dumps({"X": [[0.0]], "y": [0]}),
-        fixture_descriptor={"kind": "labeled_holdout", "sha256": "f" * 64},
-        configure_fn=lambda **kw: {"id": "mcfg_1"},
-        deploy_fn=recording_deploy,
-    )
-
-    assert result["deployment"] == {"id": "dep_1", "status": "live"}
-    assert calls[0]["archived_model_version_id"] == "mv_old"
-    assert calls[0]["io_schema"]["n_features"] == 2
-
-
-def test_deploy_receives_the_manifests_framework_so_it_can_scope_requirements():
-    # deploy() uses this to decide whether xgboost/lightgbm belong in this model's
-    # image at all -- see server/serving/build.py's _FRAMEWORK_ONLY_PACKAGES.
-    calls = []
-
-    def register_with_archive(**kwargs):
-        return {"model_id": "mdl_123", "status": "production",
-                "archived_model_version_id": "mv_old"}
-
-    _build(
-        register_fn=register_with_archive,
-        evaluate_fn=passing_eval,
-        fixture_payload=cloudpickle.dumps({"X": [[0.0]], "y": [0]}),
-        fixture_descriptor={"kind": "labeled_holdout", "sha256": "f" * 64},
-        configure_fn=lambda **kw: {"id": "mcfg_1"},
-        deploy_fn=lambda **kw: calls.append(kw) or {"id": "dep_1", "status": "live"},
-    )
-
-    assert calls[0]["framework"] == "sklearn"
-
-
-def test_deploy_does_not_fire_for_a_version_that_was_not_promoted():
-    calls = []
-
-    _, result = _build(deploy_fn=lambda **kw: calls.append(kw))
-
-    assert calls == []
-    assert result["deployment"] is None
-
-
-def test_deploy_is_skipped_when_the_input_surface_could_not_be_read():
-    calls = []
-
-    _, result = _build(
-        introspect_fn=lambda p: None,
-        register_fn=lambda **kw: {"model_id": "mdl_123", "status": "production",
+        register_fn=lambda **kw: {"model_id": "mdl_1", "status": "production",
                                   "archived_model_version_id": None},
         configure_fn=lambda **kw: {"id": "mcfg_1"},
-        deploy_fn=lambda **kw: calls.append(kw),
     )
 
-    # Serving a model whose input contract is unknown would mean guessing it, and a
-    # wrong guess returns confident nonsense rather than an error.
-    assert calls == []
-    assert result["deployment"] is None
-    assert result["status"] == "production"
-
-
-def test_a_failing_deploy_does_not_fail_a_promotion_that_succeeded():
-    def boom(**kwargs):
-        raise RuntimeError("docker daemon unreachable")
-
-    _, result = _build(
-        register_fn=lambda **kw: {"model_id": "mdl_123", "status": "production",
-                                  "archived_model_version_id": None},
-        configure_fn=lambda **kw: {"id": "mcfg_1"},
-        deploy_fn=boom,
-    )
-
-    # The version genuinely IS production. Reporting the request as failed would be a
-    # lie about what happened — the same reasoning as _configure_monitoring.
     assert result["status"] == "production"
     assert result["deployment"] is None
+    assert "deploy_fn" not in inspect.signature(orchestrator.build_artifact).parameters
 
 
 def test_alert_email_is_forwarded_to_register_fn():

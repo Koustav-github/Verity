@@ -13,10 +13,13 @@ class FakeStore:
         self.version = version
         self.deployment = deployment
 
-    def find_production_version_by_name(self, *, workspace_id, name):
+    def find_model(self, *, workspace_id, name):
+        return {"id": "mdl_1"} if self.version or self.deployment else None
+
+    def find_production_version(self, *, model_id):
         return self.version
 
-    def find_live_deployment(self, *, model_version_id):
+    def find_live_deployment_for_model(self, *, model_id):
         return self.deployment
 
 
@@ -64,7 +67,12 @@ def _clear_overrides():
     app.dependency_overrides.clear()
 
 
-LIVE = {"id": "dep_1", "host_port": 49312, "endpoint_url": "http://localhost:49312"}
+LIVE = {
+    "id": "dep_1",
+    "model_version_id": "mv_1",
+    "host_port": 49312,
+    "endpoint_url": "http://localhost:49312",
+}
 VERSION = {"id": "mv_1"}
 
 
@@ -472,3 +480,114 @@ def test_a_failed_redeploy_reports_the_reason():
 
     assert response.status_code == 502
     assert "RESOURCE:SUBNET" in response.json()["detail"]
+
+
+def test_predict_serves_the_previous_container_after_a_new_promotion():
+    # mv_2 was promoted but nobody has deployed it yet. A retrain must not take the endpoint
+    # down, so mv_1's container keeps answering, and telemetry goes to the version that served.
+    sink = FakeSink()
+    transport = FakeTransport()
+    store = FakeStore({"id": "mv_2"}, LIVE)
+    client = _client(store, sink, transport)
+
+    response = client.post("/workspaces/u_1/models/fraud/predict", json={"instances": [[1.0]]})
+
+    assert response.status_code == 200
+    assert transport.calls[0]["url"] == "http://localhost:49312/predict"
+    assert sink.events[0]["model_version_id"] == "mv_1"
+
+
+class ServingStore(RedeployStore):
+    """The model is already served by an earlier version."""
+
+    def __init__(self, version, serving):
+        super().__init__(version)
+        self.serving = serving
+
+    def find_live_deployment_for_model(self, *, model_id):
+        return self.serving
+
+
+def test_deploying_a_new_version_tears_down_the_previous_versions_container():
+    calls = []
+    app.dependency_overrides[get_metadata_store] = lambda: ServingStore(
+        {**PRODUCTION, "model_id": "mdl_1"}, {"id": "dep_1", "model_version_id": "mv_old"}
+    )
+    app.dependency_overrides[get_blob_store] = lambda: FakeBlobStore()
+    app.dependency_overrides[get_redeploy] = lambda: (
+        lambda **kwargs: calls.append(kwargs) or {"id": "dep_2", "status": "live"}
+    )
+
+    response = TestClient(app).post("/model_versions/mv_1/deploy")
+
+    assert response.status_code == 200
+    assert calls[0]["archived_model_version_id"] == "mv_old"
+
+
+def test_redeploying_the_serving_version_does_not_tear_itself_down():
+    # redeploy() already replaces a container for the same version.
+    calls = []
+    app.dependency_overrides[get_metadata_store] = lambda: ServingStore(
+        {**PRODUCTION, "model_id": "mdl_1"}, {"id": "dep_1", "model_version_id": "mv_1"}
+    )
+    app.dependency_overrides[get_blob_store] = lambda: FakeBlobStore()
+    app.dependency_overrides[get_redeploy] = lambda: (
+        lambda **kwargs: calls.append(kwargs) or {"id": "dep_2", "status": "live"}
+    )
+
+    TestClient(app).post("/model_versions/mv_1/deploy")
+
+    assert calls[0]["archived_model_version_id"] is None
+
+
+def _access_override(**methods):
+    from accounts.access import get_access
+    from conftest import AllowAll
+
+    app.dependency_overrides[get_access] = lambda: type("Custom", (AllowAll,), methods)()
+
+
+def test_deploy_by_a_member_is_forbidden_and_nothing_is_built():
+    from fastapi import HTTPException
+
+    def not_owner(self, workspace_id):
+        raise HTTPException(403, detail={"code": "owner_only", "message": "Owner only."})
+
+    called = []
+    client = _redeploy_client(PRODUCTION, lambda **kwargs: called.append(kwargs))
+    _access_override(owned_workspace_by_id=not_owner)
+
+    response = client.post("/model_versions/mv_1/deploy")
+
+    assert response.status_code == 403
+    assert called == []
+
+
+def test_deploy_without_entitlement_returns_402_payment_required():
+    called = []
+    client = _redeploy_client(PRODUCTION, lambda **kwargs: called.append(kwargs))
+    _access_override(
+        owned_workspace_by_id=lambda self, workspace_id: {
+            "id": workspace_id,
+            "role": "owner",
+            "deploy_enabled": False,
+        }
+    )
+
+    response = client.post("/model_versions/mv_1/deploy")
+
+    assert response.status_code == 402
+    assert response.json()["detail"]["code"] == "payment_required"
+    assert called == []
+
+
+def test_the_gate_uses_the_one_place_that_decides_entitlement(monkeypatch):
+    import main
+
+    client = _redeploy_client(PRODUCTION, lambda **kwargs: {"id": "dep_2", "status": "live"})
+    _access_override(
+        owned_workspace_by_id=lambda self, workspace_id: {"id": workspace_id, "role": "owner"}
+    )
+    monkeypatch.setattr(main, "can_deploy", lambda workspace: True)
+
+    assert client.post("/model_versions/mv_1/deploy").status_code == 200

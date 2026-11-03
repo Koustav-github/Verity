@@ -15,6 +15,7 @@ from typing import Callable, Literal
 from accounts import security
 from accounts.access import get_access
 from accounts.deps import get_metadata_store
+from accounts.entitlements import can_deploy
 from accounts.routes import router as auth_router
 from accounts.workspace_routes import router as workspace_router
 from orchestrator import build_artifact
@@ -312,21 +313,20 @@ async def predict(
     # The workspace is in the path because model names are unique per workspace, not globally
     # (Schemas.md: UNIQUE (workspace_id, name)), and a caller can belong to several.
     workspace = access.workspace(slug)
-    version = metadata_store.find_production_version_by_name(
-        workspace_id=workspace["id"], name=name
-    )
-    if version is None:
+    model = metadata_store.find_model(workspace_id=workspace["id"], name=name)
+    if model is None:
         raise HTTPException(404, f"no production version of {name!r} in this workspace")
 
-    deployment = metadata_store.find_live_deployment(model_version_id=version["id"])
+    # By model rather than by production version: a newly promoted version isn't served until
+    # the owner deploys it, and until then the previous container keeps answering.
+    deployment = metadata_store.find_live_deployment_for_model(model_id=model["id"])
     if deployment is None:
-        # Deliberately distinct from the 404 above: "promoted but not deployed" and
-        # "no such model" are opposite problems with opposite fixes, and one
-        # undifferentiated 404 would conflate them.
-        raise HTTPException(
-            404,
-            f"{name!r} is promoted but not deployed — check its deployment row for the reason",
-        )
+        # Deliberately distinct: "promoted but not deployed" and "no such model" are opposite
+        # problems with opposite fixes, and one undifferentiated 404 would conflate them.
+        if metadata_store.find_production_version(model_id=model["id"]) is None:
+            raise HTTPException(404, f"no production version of {name!r} in this workspace")
+        raise HTTPException(404, f"{name!r} is promoted but not deployed — deploy it first")
+    serving_version_id = deployment["model_version_id"]
 
     # Minted here, not read back from the DB insert: TelemetrySink queues writes, so the
     # database-assigned bigint id does not exist yet when this response is returned. A
@@ -340,7 +340,7 @@ async def predict(
         )
         prediction = response.json()
     except Exception as exc:  # noqa: BLE001 - the container is out of our process
-        _record(sink, version["id"], started, body, None, exc, prediction_id)
+        _record(sink, serving_version_id, started, body, None, exc, prediction_id)
         if _container_is_gone(deployment, is_running):
             # The row said `live` but nothing exists behind it (a Docker restart, a
             # Fargate task that stopped). Left as-is it would 502 forever; retired, the
@@ -353,13 +353,13 @@ async def predict(
             raise HTTPException(
                 503,
                 f"the container serving {name!r} is no longer running — redeploy it with "
-                f"POST /model_versions/{version['id']}/deploy",
+                f"POST /model_versions/{serving_version_id}/deploy",
             )
         raise HTTPException(
             502, f"model container did not answer: {type(exc).__name__}"
         )
 
-    _record(sink, version["id"], started, body, prediction, None, prediction_id)
+    _record(sink, serving_version_id, started, body, prediction, None, prediction_id)
     if isinstance(prediction, dict):
         return {**prediction, "prediction_id": prediction_id}
     return {"prediction": prediction, "prediction_id": prediction_id}
@@ -385,10 +385,20 @@ def redeploy_version(
     redeploy=Depends(get_redeploy),
     access=Depends(get_access),
 ):
-    access.version(model_version_id)
     # Sync `def` on purpose: a deploy blocks for minutes (image build, ECR push, Fargate
     # start, health wait), so FastAPI must run it in its threadpool, off the event loop.
     from serving.deploy import DeployError
+
+    # Checked before anything is built: this is the step people pay for.
+    workspace = access.owned_workspace_by_id(access.version(model_version_id)["workspace_id"])
+    if not can_deploy(workspace):
+        raise HTTPException(
+            402,
+            detail={
+                "code": "payment_required",
+                "message": "Deploying a model requires payment, which isn't available yet.",
+            },
+        )
 
     version = metadata_store.find_model_version(model_version_id=model_version_id)
     if version is None:
@@ -404,8 +414,22 @@ def redeploy_version(
     if not manifest.get("io_schema"):
         raise HTTPException(409, f"{model_version_id!r} has no io_schema, so it cannot be served")
 
+    # An earlier version may still be serving this model. deploy() stops it only once the new
+    # container is healthy, so the endpoint never has nothing behind it.
+    serving = (
+        metadata_store.find_live_deployment_for_model(model_id=version["model_id"])
+        if version.get("model_id")
+        else None
+    )
+    previous_version_id = (
+        serving["model_version_id"]
+        if serving and serving["model_version_id"] != model_version_id
+        else None
+    )
+
     try:
         return redeploy(
+            archived_model_version_id=previous_version_id,
             model_version_id=model_version_id,
             payload=blob_store.get(version["artifact_sha256"]),
             io_schema=manifest["io_schema"],

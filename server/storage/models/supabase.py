@@ -227,6 +227,26 @@ class SupabaseMetadataStore:
         )
         return response.data[0] if response.data else None
 
+    def find_live_deployment_for_model(self, *, model_id):
+        """Whatever is serving this model now, which after a promotion may still be an earlier
+        version: promoting doesn't deploy, and a retrain mustn't take the endpoint down."""
+        versions = (
+            self.client.table("model_version").select("id").eq("model_id", model_id).execute()
+        )
+        version_ids = [row["id"] for row in versions.data or []]
+        if not version_ids:
+            return None
+        result = (
+            self.client.table("deployment")
+            .select("*")
+            .in_("model_version_id", version_ids)
+            .eq("status", "live")
+            .order("created_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+        return result.data[0] if result.data else None
+
     def find_production_version_by_name(self, *, workspace_id, name):
         model = self.find_model(workspace_id=workspace_id, name=name)
         if model is None:
