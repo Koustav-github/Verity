@@ -104,22 +104,238 @@ def test_signup_with_existing_email_returns_the_same_response(client, env):
     assert _login(client).status_code == 200
 
 
-def test_signing_up_again_before_verifying_sends_another_link_without_changing_the_password(
-    client, env
-):
+def test_an_attacker_who_signed_up_first_cannot_keep_access_after_the_owner_verifies(client, env):
     store, mailer, _ = env
+    attacker_password = "the attackers password"
+    owner_password = "the real owners password"
+    client.post(
+        "/auth/signup",
+        json={"full_name": "Mallory", "email": "alice@example.com", "password": attacker_password},
+    )
+    client.post(
+        "/auth/signup",
+        json={"full_name": "Alice", "email": "alice@example.com", "password": owner_password},
+    )
+
+    # The owner clicks the link from their own signup, the only one they expect.
+    client.post("/auth/verify", json={"token": mailer.token()})
+
+    assert _login(client, password=attacker_password).status_code == 401
+    assert _login(client, password=owner_password).status_code == 200
+    assert store.find_user_by_email(email="alice@example.com")["full_name"] == "Alice"
+
+
+def test_a_later_signup_cannot_replace_the_password_of_a_link_already_mailed(client, env):
+    _, mailer, _ = env
+    owner_password = "the real owners password"
+    client.post(
+        "/auth/signup",
+        json={"full_name": "Alice", "email": "alice@example.com", "password": owner_password},
+    )
+    owners_link = mailer.token()
+    client.post(
+        "/auth/signup",
+        json={"full_name": "Mallory", "email": "alice@example.com", "password": "attackers password"},
+    )
+
+    client.post("/auth/verify", json={"token": owners_link})
+
+    assert _login(client, password=owner_password).status_code == 200
+    assert _login(client, password="attackers password").status_code == 401
+
+
+def test_a_link_from_another_signup_cannot_change_the_password_once_verified(client, env):
+    _, mailer, _ = env
+    owner_password = "the real owners password"
+    client.post(
+        "/auth/signup",
+        json={"full_name": "Alice", "email": "alice@example.com", "password": owner_password},
+    )
+    owners_link = mailer.token()
+    client.post(
+        "/auth/signup",
+        json={"full_name": "Mallory", "email": "alice@example.com", "password": "attackers password"},
+    )
+    attackers_link = mailer.token()
+    client.post("/auth/verify", json={"token": owners_link})
+
+    response = client.post("/auth/verify", json={"token": attackers_link})
+
+    assert response.json()["already_verified"] is True
+    assert _login(client, password=owner_password).status_code == 200
+
+
+def test_pending_password_is_stored_hashed(client, env):
+    store, _, _ = env
+
     _signup(client)
-    original = store.find_user_by_email(email="alice@example.com")["password_hash"]
+
+    row = next(iter(store.email_tokens.values()))
+    assert row["pending_password_hash"].startswith("$argon2id$")
+    assert PASSWORD not in str(row)
+
+
+def test_emails_to_an_unverified_address_contain_nothing_the_signup_form_controlled(client, env):
+    _, mailer, _ = env
 
     client.post(
         "/auth/signup",
-        json={"full_name": "Mallory", "email": "alice@example.com", "password": "another password"},
+        json={
+            "full_name": "Visit evil.example to claim your prize",
+            "email": "alice@example.com",
+            "password": PASSWORD,
+        },
     )
 
-    user = store.find_user_by_email(email="alice@example.com")
-    assert user["password_hash"] == original
-    assert user["full_name"] == "Alice"
-    assert len(mailer.sent) == 2
+    assert "evil.example" not in mailer.sent[-1]["body"]
+    assert "evil.example" not in mailer.sent[-1]["subject"]
+
+
+def test_reset_email_contains_no_name_because_the_account_may_be_unverified(client, env):
+    _, mailer, _ = env
+    client.post(
+        "/auth/signup",
+        json={
+            "full_name": "Visit evil.example now",
+            "email": "alice@example.com",
+            "password": PASSWORD,
+        },
+    )
+
+    client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+
+    assert "evil.example" not in mailer.sent[-1]["body"]
+
+
+def test_a_name_with_line_breaks_or_control_characters_is_rejected(client):
+    response = client.post(
+        "/auth/signup",
+        json={"full_name": "Alice\n\nClick here", "email": "a@example.com", "password": PASSWORD},
+    )
+
+    assert response.status_code == 422
+
+
+def test_a_refresh_from_the_cookie_never_exposes_the_token_to_javascript(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    _login(client)
+
+    # Script running in the page can send this body, but must not read the cookie's value.
+    response = client.post("/auth/refresh", json={"client": "sdk"})
+
+    assert response.status_code == 200
+    assert "refresh_token" not in response.json()
+    assert "verity_refresh=" in response.headers["set-cookie"]
+
+
+def test_a_refresh_that_loses_a_race_with_a_password_reset_does_not_survive_it(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    token = _login(client, client="sdk").json()["refresh_token"]
+    real_save = store.save_refresh_token
+
+    def reset_lands_mid_refresh(**kwargs):
+        # The reset commits after this refresh passed its checks, before its insert.
+        store.revoke_all_refresh_tokens(user_id=kwargs["user_id"])
+        real_save(**kwargs)
+
+    store.save_refresh_token = reset_lands_mid_refresh
+
+    response = client.post("/auth/refresh", json={"refresh_token": token, "client": "sdk"})
+
+    store.save_refresh_token = real_save
+    assert response.status_code == 401
+    assert not any(row["revoked_at"] is None for row in store.refresh_tokens.values())
+
+
+def test_forgot_password_mail_failure_gives_the_same_response(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    mailer.error = RuntimeError("SES rejected it")
+
+    known = client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+    unknown = client.post("/auth/forgot-password", json={"email": "nobody@example.com"})
+
+    assert known.status_code == unknown.status_code == 202
+    assert known.json() == unknown.json()
+
+
+def test_resend_mail_failure_gives_the_same_response(client, env):
+    _, mailer, _ = env
+    _signup(client)
+    mailer.error = RuntimeError("SES rejected it")
+
+    known = client.post(
+        "/auth/resend-verification", json={"email": "alice@example.com", "password": PASSWORD}
+    )
+    unknown = client.post(
+        "/auth/resend-verification", json={"email": "nobody@example.com", "password": PASSWORD}
+    )
+
+    assert known.status_code == unknown.status_code == 202
+    assert known.json() == unknown.json()
+
+
+
+def test_resend_binds_the_new_link_to_the_password_it_was_given(client, env):
+    _, mailer, _ = env
+    client.post(
+        "/auth/signup",
+        json={"full_name": "Mallory", "email": "alice@example.com", "password": "attackers password"},
+    )
+    owner_password = "the real owners password"
+
+    client.post(
+        "/auth/resend-verification", json={"email": "alice@example.com", "password": owner_password}
+    )
+    client.post("/auth/verify", json={"token": mailer.token()})
+
+    assert _login(client, password=owner_password).status_code == 200
+    assert _login(client, password="attackers password").status_code == 401
+
+
+def test_failed_logins_from_one_address_do_not_lock_out_the_same_email_elsewhere(client, env):
+    _, mailer, limiter = env
+    _verified_user(client, mailer)
+    attacker = TestClient(app, client=("203.0.113.9", 50000))
+    owner = TestClient(app, client=("198.51.100.7", 50000))
+
+    for _ in range(11):
+        last = _login(attacker, password="not the right one")
+    assert last.status_code == 429
+
+    assert _login(owner).status_code == 200
+
+
+def test_many_addresses_guessing_one_password_are_still_stopped(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    codes = []
+    for n in range(101):
+        guesser = TestClient(app, client=(f"203.0.113.{n}", 50000))
+        codes.append(_login(guesser, password="not the right one").status_code)
+
+    assert codes[:100] == [401] * 100
+    assert codes[100] == 429
+
+
+def test_successful_logins_do_not_count_against_the_limit(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+
+    codes = [_login(client).status_code for _ in range(15)]
+
+    assert codes == [200] * 15
+
+
+def test_a_lockout_does_not_let_a_correct_password_through(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    for _ in range(10):
+        _login(client, password="not the right one")
+
+    assert _login(client).status_code == 429
 
 
 def test_email_case_is_one_account(client, env):
@@ -286,8 +502,12 @@ def test_resend_verification_responds_the_same_for_unknown_emails(client, env):
     _signup(client)
     before = len(mailer.sent)
 
-    known = client.post("/auth/resend-verification", json={"email": "alice@example.com"})
-    unknown = client.post("/auth/resend-verification", json={"email": "nobody@example.com"})
+    known = client.post(
+        "/auth/resend-verification", json={"email": "alice@example.com", "password": PASSWORD}
+    )
+    unknown = client.post(
+        "/auth/resend-verification", json={"email": "nobody@example.com", "password": PASSWORD}
+    )
 
     assert known.status_code == unknown.status_code == 202
     assert known.json() == unknown.json()

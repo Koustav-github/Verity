@@ -16,6 +16,7 @@ class FakeAccountStore:
         self.workspaces = {}
         self.members = {}
         self.invites = {}
+        self.removals = {}
 
     def create_user(self, *, email, full_name, password_hash):
         email = email.lower()
@@ -27,6 +28,7 @@ class FakeAccountStore:
             "full_name": full_name,
             "password_hash": password_hash,
             "email_verified_at": None,
+            "sessions_revoked_at": None,
             "created_at": _now(),
         }
         self.users[row["id"]] = row
@@ -42,13 +44,27 @@ class FakeAccountStore:
         row = self.users.get(user_id)
         return dict(row) if row else None
 
-    def mark_email_verified(self, *, user_id):
-        self.users[user_id]["email_verified_at"] = _now()
+    def mark_email_verified(self, *, user_id, password_hash=None, full_name=None):
+        row = self.users[user_id]
+        row["email_verified_at"] = _now()
+        if password_hash is not None:
+            row["password_hash"] = password_hash
+        if full_name is not None:
+            row["full_name"] = full_name
 
     def update_password(self, *, user_id, password_hash):
         self.users[user_id]["password_hash"] = password_hash
 
-    def save_email_token(self, *, user_id, purpose, token_hash, expires_at):
+    def save_email_token(
+        self,
+        *,
+        user_id,
+        purpose,
+        token_hash,
+        expires_at,
+        pending_password_hash=None,
+        pending_full_name=None,
+    ):
         token_id = f"et_{uuid.uuid4().hex}"
         self.email_tokens[token_id] = {
             "id": token_id,
@@ -56,6 +72,8 @@ class FakeAccountStore:
             "purpose": purpose,
             "token_hash": token_hash,
             "expires_at": expires_at,
+            "pending_password_hash": pending_password_hash,
+            "pending_full_name": pending_full_name,
             "used_at": None,
         }
 
@@ -106,6 +124,7 @@ class FakeAccountStore:
                 row["revoked_at"] = _now()
 
     def revoke_all_refresh_tokens(self, *, user_id):
+        self.users[user_id]["sessions_revoked_at"] = _now() + uuid.uuid4().hex
         for row in self.refresh_tokens.values():
             if row["user_id"] == user_id and row["revoked_at"] is None:
                 row["revoked_at"] = _now()
@@ -152,6 +171,12 @@ class FakeAccountStore:
 
     def remove_member(self, *, workspace_id, user_id):
         self.members.pop((workspace_id, user_id), None)
+
+    def record_removal(self, *, workspace_id, user_id):
+        self.removals[(workspace_id, user_id)] = _now()
+
+    def find_removal(self, *, workspace_id, user_id):
+        return self.removals.get((workspace_id, user_id))
 
     def list_members(self, *, workspace_id):
         return [

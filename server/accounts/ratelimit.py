@@ -36,6 +36,22 @@ class SlidingWindowLimiter:
             hits.append(now)
             return True
 
+    def blocked(self, key, *, limit, window):
+        """Whether this key is at its limit, without counting this check as an attempt."""
+        now = self._clock()
+        with self._lock:
+            self._longest_window = max(self._longest_window, window)
+            hits = self._hits.get(key)
+            if hits is None:
+                return False
+            while hits and hits[0] <= now - window:
+                hits.popleft()
+            return len(hits) >= limit
+
+    def record(self, key):
+        with self._lock:
+            self._hits[key].append(self._clock())
+
     def _sweep(self, now):
         cutoff = now - self._longest_window
         for key in [k for k, hits in self._hits.items() if not hits or hits[-1] <= cutoff]:

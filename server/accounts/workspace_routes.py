@@ -33,6 +33,16 @@ def make_slug(name):
     return f"{base or 'workspace'}-{secrets.token_hex(3)}"
 
 
+def _invite_gone():
+    return HTTPException(
+        410,
+        detail={
+            "code": "invite_gone",
+            "message": "This invite link has expired or been revoked. Ask for a new one.",
+        },
+    )
+
+
 def _usable_invite(accounts, token):
     invite = accounts.find_invite_by_hash(token_hash=security.hash_token(token))
     if invite is None:
@@ -41,13 +51,7 @@ def _usable_invite(accounts, token):
         )
     expires_at = datetime.fromisoformat(invite["expires_at"])
     if invite.get("revoked_at") or expires_at <= datetime.now(timezone.utc):
-        raise HTTPException(
-            410,
-            detail={
-                "code": "invite_gone",
-                "message": "This invite link has expired or been revoked. Ask for a new one.",
-            },
-        )
+        raise _invite_gone()
     return invite
 
 
@@ -100,6 +104,10 @@ def remove_member(
             detail={"code": "owner_cannot_leave", "message": "The owner can't leave a workspace."},
         )
     accounts.remove_member(workspace_id=workspace["id"], user_id=user_id)
+    # Links are reusable, so without this, removing someone would last only until they opened
+    # the link again. Someone leaving by choice isn't recorded: nobody wanted them gone.
+    if user_id != access.user["id"]:
+        accounts.record_removal(workspace_id=workspace["id"], user_id=user_id)
     return {"status": "removed"}
 
 
@@ -159,6 +167,12 @@ def accept_invite(
     accounts=Depends(get_account_store),
 ):
     invite = _usable_invite(accounts, token)
+    # A link created after the removal is the owner deciding to let this person back in.
+    removed_at = accounts.find_removal(workspace_id=invite["workspace_id"], user_id=user["id"])
+    if removed_at and datetime.fromisoformat(invite["created_at"]) <= datetime.fromisoformat(
+        removed_at
+    ):
+        raise _invite_gone()
     accounts.add_member(workspace_id=invite["workspace_id"], user_id=user["id"], role="member")
     workspace = accounts.find_workspace(workspace_id=invite["workspace_id"])
     return {"slug": workspace["slug"]}

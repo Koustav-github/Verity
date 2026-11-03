@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
 from accounts import security
@@ -26,9 +26,20 @@ REFRESH_RACE_GRACE_SECONDS = 10
 RATE_WINDOW_SECONDS = 15 * 60
 RATE_LIMIT_PER_IP = 30
 RATE_LIMIT_PER_EMAIL = 10
+# Failed logins only, so using the product never counts against anyone. One address guessing
+# at one account is stopped quickly. The per-email cap is far higher because it's what a
+# stranger could otherwise use to lock someone out of their own account on purpose.
+LOGIN_FAILURES_PER_IP = 30
+LOGIN_FAILURES_PER_EMAIL_AND_IP = 10
+LOGIN_FAILURES_PER_EMAIL = 100
 
 Password = Annotated[str, Field(min_length=10, max_length=128)]
-FullName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+FullName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$"
+    ),
+]
 # Bounds what a single request can make Argon2 chew on. A password over the limit can't be
 # one that was ever accepted at signup, so it isn't worth hashing.
 LoginPassword = Annotated[str, Field(max_length=128)]
@@ -49,6 +60,11 @@ class TokenBody(BaseModel):
 
 class EmailBody(BaseModel):
     email: EmailStr
+
+
+class ResendBody(BaseModel):
+    email: EmailStr
+    password: Password
     next: str | None = None
 
 
@@ -101,9 +117,8 @@ def _is_past(timestamp, *, by_seconds=0):
 
 
 def _limit(request, limiter, route, email=None):
-    host = request.client.host if request.client else "unknown"
     allowed = limiter.hit(
-        f"{route}:ip:{host}", limit=RATE_LIMIT_PER_IP, window=RATE_WINDOW_SECONDS
+        f"{route}:ip:{_client_host(request)}", limit=RATE_LIMIT_PER_IP, window=RATE_WINDOW_SECONDS
     )
     if allowed and email is not None:
         allowed = limiter.hit(
@@ -113,6 +128,19 @@ def _limit(request, limiter, route, email=None):
         )
     if not allowed:
         raise _error(429, "rate_limited", "Too many attempts. Please wait a few minutes.")
+
+
+def _client_host(request):
+    return request.client.host if request.client else "unknown"
+
+
+def _login_limits(request, email):
+    host, email = _client_host(request), email.lower()
+    return [
+        (f"login:ip:{host}", LOGIN_FAILURES_PER_IP),
+        (f"login:email-ip:{email}:{host}", LOGIN_FAILURES_PER_EMAIL_AND_IP),
+        (f"login:email:{email}", LOGIN_FAILURES_PER_EMAIL),
+    ]
 
 
 def _web_link(path, **params):
@@ -133,21 +161,32 @@ def _send(mailer, *, to, subject, body):
         ) from None
 
 
-def _send_verification(accounts, mailer, user, next_path):
+def _send_verification(accounts, mailer, *, user, password_hash, full_name, next_path):
+    """The link carries the credentials of the signup that asked for it.
+
+    Anyone can sign up with someone else's address, and nothing about them is proven until the
+    link is clicked. If the account just kept the first password it was given, an attacker could
+    register a victim's email in advance and still hold the password after the victim verified.
+    Tying each link to its own signup means whoever verifies gets the password they chose.
+    """
     raw, token_hash = security.new_opaque_token()
     accounts.save_email_token(
         user_id=user["id"],
         purpose="verify",
         token_hash=token_hash,
         expires_at=_from_now(hours=VERIFY_TOKEN_HOURS),
+        pending_password_hash=password_hash,
+        pending_full_name=full_name,
     )
     link = _web_link("/verify", token=raw, next=safe_next(next_path))
+    # No name here or in the reset email. It came from an unverified form, and including it
+    # would let anyone put their own words in an email from us to someone else's inbox.
     _send(
         mailer,
         to=user["email"],
         subject="Verify your Verity email",
         body=(
-            f"Hi {user['full_name']},\n\n"
+            "Hello,\n\n"
             f"Confirm this email address to finish creating your Verity account:\n\n{link}\n\n"
             f"This link lasts {VERIFY_TOKEN_HOURS} hours. "
             "If you didn't sign up, you can ignore this email."
@@ -215,7 +254,7 @@ def signup(
             to=user["email"],
             subject="You already have a Verity account",
             body=(
-                f"Hi {user['full_name']},\n\n"
+                "Hello,\n\n"
                 "Someone tried to sign up with this email, but it already has an account. "
                 "If that was you, log in, or reset your password if you've forgotten it:\n\n"
                 f"{_web_link('/forgot-password')}\n\n"
@@ -224,7 +263,14 @@ def signup(
         )
         return _CHECK_EMAIL
 
-    _send_verification(accounts, mailer, user, body.next)
+    _send_verification(
+        accounts,
+        mailer,
+        user=user,
+        password_hash=password_hash,
+        full_name=body.full_name,
+        next_path=body.next,
+    )
     return _CHECK_EMAIL
 
 
@@ -250,22 +296,45 @@ def verify(
     if not accounts.consume_email_token(token_id=token["id"]):
         return {"already_verified": True}
 
-    accounts.mark_email_verified(user_id=user["id"])
+    accounts.mark_email_verified(
+        user_id=user["id"],
+        password_hash=token.get("pending_password_hash"),
+        full_name=token.get("pending_full_name"),
+    )
     return {"already_verified": False}
+
+
+def _resend_work(accounts, mailer, email, password_hash, next_path):
+    try:
+        user = accounts.find_user_by_email(email=email)
+        if user is not None and not user.get("email_verified_at"):
+            _send_verification(
+                accounts,
+                mailer,
+                user=user,
+                password_hash=password_hash,
+                full_name=None,
+                next_path=next_path,
+            )
+    except Exception:
+        logger.exception("could not resend a verification email")
 
 
 @router.post("/auth/resend-verification", status_code=202)
 def resend_verification(
-    body: EmailBody,
+    body: ResendBody,
     request: Request,
+    background: BackgroundTasks,
     accounts=Depends(get_account_store),
     mailer=Depends(get_mailer),
     limiter=Depends(get_rate_limiter),
 ):
+    """Asks for a password because a new link needs one to carry, for the same reason signup's
+    does. The work happens after responding, so neither the time taken nor a failed send
+    reveals whether this email has an account."""
     _limit(request, limiter, "resend", body.email)
-    user = accounts.find_user_by_email(email=body.email)
-    if user is not None and not user.get("email_verified_at"):
-        _send_verification(accounts, mailer, user, body.next)
+    password_hash = security.hash_password(body.password)
+    background.add_task(_resend_work, accounts, mailer, body.email, password_hash, body.next)
     return _CHECK_EMAIL
 
 
@@ -277,7 +346,11 @@ def login(
     accounts=Depends(get_account_store),
     limiter=Depends(get_rate_limiter),
 ):
-    _limit(request, limiter, "login", body.email)
+    limits = _login_limits(request, body.email)
+    # Checked before the password, so a correct guess can't get through once the limit is hit.
+    if any(limiter.blocked(key, limit=limit, window=RATE_WINDOW_SECONDS) for key, limit in limits):
+        raise _error(429, "rate_limited", "Too many attempts. Please wait a few minutes.")
+
     user = accounts.find_user_by_email(email=body.email)
     if user is None:
         security.verify_against_dummy(body.password)
@@ -285,6 +358,8 @@ def login(
     else:
         valid = security.verify_password(body.password, user["password_hash"])
     if not valid:
+        for key, _limit_value in limits:
+            limiter.record(key)
         raise _error(401, "invalid_credentials", "Wrong email or password.")
     # Only after the password checked out, so this can't be used to probe who has signed up.
     if not user.get("email_verified_at"):
@@ -305,11 +380,15 @@ def refresh(
     _limit(request, limiter, "refresh")
     expired = _error(401, "session_expired", "Your session has ended. Log in again.")
 
-    raw = (body.refresh_token if body else None) or cookie_token
+    token_from_body = body.refresh_token if body else None
+    raw = token_from_body or cookie_token
     if not raw:
         raise expired
     token = accounts.find_refresh_token(token_hash=security.hash_token(raw))
     if token is None or _is_past(token["expires_at"]):
+        raise expired
+    user = accounts.find_user(user_id=token["user_id"])
+    if user is None:
         raise expired
 
     if token["revoked_at"] is not None:
@@ -324,16 +403,24 @@ def refresh(
     else:
         accounts.revoke_refresh_token(token_id=token["id"])
 
-    user = accounts.find_user(user_id=token["user_id"])
-    if user is None:
-        raise expired
-    return _session_response(
+    session = _session_response(
         accounts,
         response,
         user,
         family_id=token["family_id"],
-        client=body.client if body else None,
+        # Only a caller that already held the token gets it back in readable form. A browser's
+        # token lives in an HttpOnly cookie precisely so page script can't read it, and asking
+        # for "sdk" here must not hand it over.
+        client=body.client if token_from_body else None,
     )
+
+    # These writes can't share a transaction, so a password reset could land between the checks
+    # above and the insert just made, and "every session ends here" would miss this one.
+    latest = accounts.find_user(user_id=user["id"])
+    if latest is None or latest.get("sessions_revoked_at") != user.get("sessions_revoked_at"):
+        accounts.revoke_refresh_family(family_id=token["family_id"])
+        raise expired
+    return session
 
 
 @router.post("/auth/logout")
@@ -352,17 +439,11 @@ def logout(
     return {"status": "logged_out"}
 
 
-@router.post("/auth/forgot-password", status_code=202)
-def forgot_password(
-    body: EmailBody,
-    request: Request,
-    accounts=Depends(get_account_store),
-    mailer=Depends(get_mailer),
-    limiter=Depends(get_rate_limiter),
-):
-    _limit(request, limiter, "forgot", body.email)
-    user = accounts.find_user_by_email(email=body.email)
-    if user is not None:
+def _reset_work(accounts, mailer, email):
+    try:
+        user = accounts.find_user_by_email(email=email)
+        if user is None:
+            return
         raw, token_hash = security.new_opaque_token()
         accounts.save_email_token(
             user_id=user["id"],
@@ -375,12 +456,29 @@ def forgot_password(
             to=user["email"],
             subject="Reset your Verity password",
             body=(
-                f"Hi {user['full_name']},\n\n"
+                "Hello,\n\n"
                 f"Use this link to choose a new password:\n\n{_web_link('/reset-password', token=raw)}\n\n"
                 "It lasts one hour and works once. If you didn't ask for this, you can ignore "
                 "this email and your password won't change."
             ),
         )
+    except Exception:
+        logger.exception("could not send a password reset email")
+
+
+@router.post("/auth/forgot-password", status_code=202)
+def forgot_password(
+    body: EmailBody,
+    request: Request,
+    background: BackgroundTasks,
+    accounts=Depends(get_account_store),
+    mailer=Depends(get_mailer),
+    limiter=Depends(get_rate_limiter),
+):
+    """The work happens after responding, so neither the time taken nor a failed send reveals
+    whether this email has an account."""
+    _limit(request, limiter, "forgot", body.email)
+    background.add_task(_reset_work, accounts, mailer, body.email)
     return _CHECK_EMAIL
 
 

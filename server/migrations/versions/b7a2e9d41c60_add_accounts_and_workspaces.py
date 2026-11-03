@@ -49,6 +49,7 @@ def upgrade() -> None:
         sa.Column("full_name", sa.Text(), nullable=False),
         sa.Column("password_hash", sa.Text(), nullable=False),
         sa.Column("email_verified_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("sessions_revoked_at", sa.DateTime(timezone=True), nullable=True),
         _created_at(),
     )
     op.create_table(
@@ -83,6 +84,22 @@ def upgrade() -> None:
         sa.CheckConstraint("role IN ('owner', 'member')", name="ck_workspace_member_role"),
     )
     op.create_index("ix_workspace_member_user_id", "workspace_member", ["user_id"])
+    op.create_table(
+        "workspace_removal",
+        sa.Column(
+            "workspace_id",
+            sa.Text(),
+            sa.ForeignKey("workspace.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column(
+            "user_id",
+            sa.Text(),
+            sa.ForeignKey("app_user.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column("removed_at", sa.DateTime(timezone=True), nullable=False),
+    )
     op.create_table(
         "workspace_invite",
         sa.Column("id", sa.Text(), primary_key=True),
@@ -129,6 +146,8 @@ def upgrade() -> None:
         sa.Column("token_hash", sa.Text(), nullable=False, unique=True),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("used_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("pending_password_hash", sa.Text(), nullable=True),
+        sa.Column("pending_full_name", sa.Text(), nullable=True),
         _created_at(),
         sa.CheckConstraint("purpose IN ('verify', 'reset')", name="ck_email_token_purpose"),
     )
@@ -175,6 +194,7 @@ def downgrade() -> None:
     op.drop_table("email_token")
     op.drop_table("refresh_token")
     op.drop_table("workspace_invite")
+    op.drop_table("workspace_removal")
     op.drop_table("workspace_member")
     op.drop_table("workspace")
     op.drop_table("app_user")

@@ -371,6 +371,62 @@ def test_removed_members_next_request_is_404_with_the_same_token(world):
     assert world.http.get(f"/workspaces/{slug}", headers=token_headers).status_code == 404
 
 
+def test_a_removed_member_cannot_rejoin_through_a_link_that_already_existed(world):
+    alice = world.user("alice")
+    workspace = world.workspace(alice)
+    slug = workspace["slug"]
+    bob = world.user("bob")
+    token = world.invite(alice, slug)["token"]
+    world.http.post(f"/invites/{token}/accept", headers=world.as_user(bob))
+    world.http.delete(f"/workspaces/{slug}/members/{bob}", headers=world.as_user(alice))
+
+    response = world.http.post(f"/invites/{token}/accept", headers=world.as_user(bob))
+
+    assert response.status_code == 410
+    assert world.store.find_membership(workspace_id=workspace["id"], user_id=bob) is None
+
+
+def test_the_owner_can_bring_a_removed_member_back_with_a_new_link(world):
+    alice = world.user("alice")
+    workspace = world.workspace(alice)
+    slug = workspace["slug"]
+    bob = _member(world, alice, slug)
+    world.http.delete(f"/workspaces/{slug}/members/{bob}", headers=world.as_user(alice))
+
+    fresh = world.invite(alice, slug)["token"]
+    response = world.http.post(f"/invites/{fresh}/accept", headers=world.as_user(bob))
+
+    assert response.status_code == 200
+    assert world.store.find_membership(workspace_id=workspace["id"], user_id=bob) is not None
+
+
+def test_someone_who_left_by_choice_can_come_back_through_the_same_link(world):
+    alice = world.user("alice")
+    workspace = world.workspace(alice)
+    slug = workspace["slug"]
+    bob = world.user("bob")
+    token = world.invite(alice, slug)["token"]
+    world.http.post(f"/invites/{token}/accept", headers=world.as_user(bob))
+    world.http.delete(f"/workspaces/{slug}/members/{bob}", headers=world.as_user(bob))
+
+    response = world.http.post(f"/invites/{token}/accept", headers=world.as_user(bob))
+
+    assert response.status_code == 200
+
+
+def test_removal_of_one_person_does_not_affect_anyone_else_on_the_link(world):
+    alice = world.user("alice")
+    slug = world.workspace(alice)["slug"]
+    bob, carol = world.user("bob"), world.user("carol")
+    token = world.invite(alice, slug)["token"]
+    world.http.post(f"/invites/{token}/accept", headers=world.as_user(bob))
+    world.http.delete(f"/workspaces/{slug}/members/{bob}", headers=world.as_user(alice))
+
+    response = world.http.post(f"/invites/{token}/accept", headers=world.as_user(carol))
+
+    assert response.status_code == 200
+
+
 def test_deploy_entitlement_follows_the_flag():
     assert can_deploy({"deploy_enabled": True}) is True
     assert can_deploy({"deploy_enabled": False}) is False

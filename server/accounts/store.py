@@ -40,17 +40,29 @@ class SupabaseAccountStore:
         result = self.client.table("app_user").select("*").eq("id", user_id).execute()
         return result.data[0] if result.data else None
 
-    def mark_email_verified(self, *, user_id):
-        self.client.table("app_user").update({"email_verified_at": _now()}).eq(
-            "id", user_id
-        ).execute()
+    def mark_email_verified(self, *, user_id, password_hash=None, full_name=None):
+        changes = {"email_verified_at": _now()}
+        if password_hash is not None:
+            changes["password_hash"] = password_hash
+        if full_name is not None:
+            changes["full_name"] = full_name
+        self.client.table("app_user").update(changes).eq("id", user_id).execute()
 
     def update_password(self, *, user_id, password_hash):
         self.client.table("app_user").update({"password_hash": password_hash}).eq(
             "id", user_id
         ).execute()
 
-    def save_email_token(self, *, user_id, purpose, token_hash, expires_at):
+    def save_email_token(
+        self,
+        *,
+        user_id,
+        purpose,
+        token_hash,
+        expires_at,
+        pending_password_hash=None,
+        pending_full_name=None,
+    ):
         self.client.table("email_token").insert(
             {
                 "id": f"et_{uuid.uuid4().hex}",
@@ -58,6 +70,8 @@ class SupabaseAccountStore:
                 "purpose": purpose,
                 "token_hash": token_hash,
                 "expires_at": expires_at,
+                "pending_password_hash": pending_password_hash,
+                "pending_full_name": pending_full_name,
             }
         ).execute()
 
@@ -122,6 +136,11 @@ class SupabaseAccountStore:
         ).is_("revoked_at", "null").execute()
 
     def revoke_all_refresh_tokens(self, *, user_id):
+        # Stamped first: a refresh that inserts after this sees the stamp when it re-checks,
+        # and one that inserted before it is caught by the update below.
+        self.client.table("app_user").update({"sessions_revoked_at": _now()}).eq(
+            "id", user_id
+        ).execute()
         self.client.table("refresh_token").update({"revoked_at": _now()}).eq(
             "user_id", user_id
         ).is_("revoked_at", "null").execute()
@@ -184,6 +203,22 @@ class SupabaseAccountStore:
         self.client.table("workspace_member").delete().eq("workspace_id", workspace_id).eq(
             "user_id", user_id
         ).execute()
+
+    def record_removal(self, *, workspace_id, user_id):
+        self.client.table("workspace_removal").upsert(
+            {"workspace_id": workspace_id, "user_id": user_id, "removed_at": _now()},
+            on_conflict="workspace_id,user_id",
+        ).execute()
+
+    def find_removal(self, *, workspace_id, user_id):
+        result = (
+            self.client.table("workspace_removal")
+            .select("removed_at")
+            .eq("workspace_id", workspace_id)
+            .eq("user_id", user_id)
+            .execute()
+        )
+        return result.data[0]["removed_at"] if result.data else None
 
     def list_members(self, *, workspace_id):
         result = (
