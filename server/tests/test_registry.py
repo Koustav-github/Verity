@@ -22,8 +22,8 @@ class FakeMetadataStore:
         self.monitoring_configs = monitoring_configs or {}
         self.production_versions = production_versions or {}
 
-    def find_models_by_user(self, *, user_id):
-        return self.models.get(user_id, [])
+    def find_models_by_workspace(self, *, workspace_id):
+        return self.models.get(workspace_id, [])
 
     def find_production_version(self, *, model_id):
         return self.production_versions.get(model_id)
@@ -72,7 +72,7 @@ def test_list_models_reports_each_models_current_production_version():
         production_versions={"mdl_1": {"id": "mv_prod"}},
     )
 
-    models = list_models(user_id="u_1", metadata_store=store)
+    models = list_models(workspace_id="u_1", metadata_store=store)
 
     assert models == [
         {
@@ -102,7 +102,7 @@ def test_list_models_reports_null_production_version_when_none_is_live():
         production_versions={},
     )
 
-    models = list_models(user_id="u_1", metadata_store=store)
+    models = list_models(workspace_id="u_1", metadata_store=store)
 
     assert models[0]["production_version_id"] is None
 
@@ -110,7 +110,7 @@ def test_list_models_reports_null_production_version_when_none_is_live():
 def test_list_models_returns_an_empty_list_for_an_unknown_user():
     store = FakeMetadataStore()
 
-    assert list_models(user_id="nobody", metadata_store=store) == []
+    assert list_models(workspace_id="nobody", metadata_store=store) == []
 
 
 def test_list_versions_projects_only_id_status_and_created_at():
@@ -122,14 +122,14 @@ def test_list_versions_projects_only_id_status_and_created_at():
                     "status": "production",
                     "created_at": "2026-08-02T00:00:00+00:00",
                     "artifact_sha256": "should-not-be-exposed",
-                    "user_id": "u_1",
+                    "workspace_id": "u_1",
                 },
                 {
                     "id": "mv_1",
                     "status": "archived",
                     "created_at": "2026-08-01T00:00:00+00:00",
                     "artifact_sha256": "also-should-not-be-exposed",
-                    "user_id": "u_1",
+                    "workspace_id": "u_1",
                 },
             ]
         }

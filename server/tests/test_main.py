@@ -1,6 +1,10 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from main import TELEMETRY_TRACE_LIMIT, app, get_blob_store, get_build_artifact, get_metadata_store
+
+
+pytestmark = pytest.mark.usefixtures("as_member")
 
 
 def test_ingest_allows_cross_origin_requests_from_the_local_frontend():
@@ -23,8 +27,8 @@ def test_ingest_allows_cross_origin_requests_from_the_local_frontend():
 def test_ingest_parses_the_upload_and_returns_build_artifact_result():
     captured = {}
 
-    def fake_build_artifact(payload, sha256, user_id, name, args, **kwargs):
-        captured["call"] = (payload, sha256, user_id, name, args)
+    def fake_build_artifact(payload, sha256, workspace_id, name, args, **kwargs):
+        captured["call"] = (payload, sha256, workspace_id, name, args)
         captured["kwargs"] = kwargs
         return {"model_version_id": "mv_123", "status": "pending"}
 
@@ -35,7 +39,7 @@ def test_ingest_parses_the_upload_and_returns_build_artifact_result():
         "/ingest",
         files={"artifact": ("artifact", b"fake-bytes", "application/octet-stream")},
         data={
-            "user_id": "u_1",
+            "workspace": "u_1",
             "sha256": "abc123",
             "name": "fraud-classifier",
             "args": '{"framework_hint": "sklearn"}',
@@ -47,8 +51,9 @@ def test_ingest_parses_the_upload_and_returns_build_artifact_result():
     assert response.status_code == 200
     assert response.json() == {"model_version_id": "mv_123", "status": "pending"}
     assert captured["call"] == (
-        b"fake-bytes", "abc123", "u_1", "fraud-classifier", {"framework_hint": "sklearn"}
+        b"fake-bytes", "abc123", "ws_test", "fraud-classifier", {"framework_hint": "sklearn"}
     )
+    assert captured["kwargs"]["uploaded_by"] == "usr_test"
 
 
 def test_ingest_requires_a_name():
@@ -58,7 +63,7 @@ def test_ingest_requires_a_name():
     response = client.post(
         "/ingest",
         files={"artifact": ("artifact", b"fake-bytes", "application/octet-stream")},
-        data={"user_id": "u_1", "sha256": "abc123"},
+        data={"workspace": "u_1", "sha256": "abc123"},
     )
 
     app.dependency_overrides.clear()
@@ -69,7 +74,7 @@ def test_ingest_requires_a_name():
 def test_ingest_without_a_fixture_asks_for_no_evaluation():
     captured = {}
 
-    def fake_build_artifact(payload, sha256, user_id, name, args, **kwargs):
+    def fake_build_artifact(payload, sha256, workspace_id, name, args, **kwargs):
         captured.update(kwargs)
         return {"model_version_id": "mv_123", "status": "pending"}
 
@@ -79,7 +84,7 @@ def test_ingest_without_a_fixture_asks_for_no_evaluation():
     client.post(
         "/ingest",
         files={"artifact": ("artifact", b"fake-bytes", "application/octet-stream")},
-        data={"user_id": "u_1", "sha256": "abc123", "name": "fraud-classifier"},
+        data={"workspace": "u_1", "sha256": "abc123", "name": "fraud-classifier"},
     )
 
     app.dependency_overrides.clear()
@@ -91,7 +96,7 @@ def test_ingest_without_a_fixture_asks_for_no_evaluation():
 def test_ingest_forwards_an_uploaded_fixture_and_its_descriptor():
     captured = {}
 
-    def fake_build_artifact(payload, sha256, user_id, name, args, **kwargs):
+    def fake_build_artifact(payload, sha256, workspace_id, name, args, **kwargs):
         captured.update(kwargs)
         return {"model_version_id": "mv_123", "status": "staging"}
 
@@ -105,7 +110,7 @@ def test_ingest_forwards_an_uploaded_fixture_and_its_descriptor():
             "fixture": ("fixture", b"fixture-bytes", "application/octet-stream"),
         },
         data={
-            "user_id": "u_1",
+            "workspace": "u_1",
             "sha256": "abc123",
             "name": "fraud-classifier",
             "fixture_descriptor": '{"kind": "labeled_holdout", "sha256": "def456"}',
@@ -405,7 +410,7 @@ def test_ingest_forwards_the_captured_environment_to_the_orchestrator():
             "/ingest",
             files={"artifact": ("artifact", b"bytes")},
             data={
-                "user_id": "u_1",
+                "workspace": "u_1",
                 "name": "m",
                 "sha256": "abc",
                 "environment": json.dumps(
@@ -434,7 +439,7 @@ def test_ingest_accepts_an_upload_from_an_sdk_that_captures_no_environment():
         TestClient(app).post(
             "/ingest",
             files={"artifact": ("artifact", b"bytes")},
-            data={"user_id": "u_1", "name": "m", "sha256": "abc"},
+            data={"workspace": "u_1", "name": "m", "sha256": "abc"},
         )
     finally:
         app.dependency_overrides.clear()
@@ -483,7 +488,7 @@ def test_ingest_forwards_the_alert_email_to_the_orchestrator():
         TestClient(app).post(
             "/ingest",
             files={"artifact": ("artifact", b"bytes")},
-            data={"user_id": "u_1", "name": "m", "sha256": "abc", "alert_email": "ops@example.com"},
+            data={"workspace": "u_1", "name": "m", "sha256": "abc", "alert_email": "ops@example.com"},
         )
     finally:
         app.dependency_overrides.clear()
@@ -510,7 +515,7 @@ def test_get_alerts_returns_the_stored_rows_for_the_version():
 
 def test_listing_models_returns_every_model_for_that_user():
     class FakeStore:
-        def find_models_by_user(self, *, user_id):
+        def find_models_by_workspace(self, *, workspace_id):
             return [
                 {
                     "id": "mdl_1",
@@ -527,26 +532,26 @@ def test_listing_models_returns_every_model_for_that_user():
     app.dependency_overrides[get_metadata_store] = lambda: FakeStore()
     client = TestClient(app)
 
-    response = client.get("/users/u_1/models")
+    response = client.get("/workspaces/u_1/models")
 
     app.dependency_overrides.clear()
 
     assert response.status_code == 200
     body = response.json()
-    assert body["user_id"] == "u_1"
+    assert body["workspace"] == "u_1"
     assert body["models"][0]["id"] == "mdl_1"
     assert body["models"][0]["production_version_id"] == "mv_prod"
 
 
 def test_listing_models_returns_an_empty_list_for_an_unknown_user():
     class FakeStore:
-        def find_models_by_user(self, *, user_id):
+        def find_models_by_workspace(self, *, workspace_id):
             return []
 
     app.dependency_overrides[get_metadata_store] = lambda: FakeStore()
     client = TestClient(app)
 
-    response = client.get("/users/nobody/models")
+    response = client.get("/workspaces/nobody/models")
 
     app.dependency_overrides.clear()
 

@@ -38,13 +38,18 @@ class Access:
         return self._member_view(self._accounts.find_workspace(workspace_id=workspace_id))
 
     def owned_workspace(self, slug):
-        workspace = self.workspace(slug)
+        return self._require_owner(self.workspace(slug))
+
+    def _require_owner(self, workspace):
         if workspace["role"] != "owner":
             raise HTTPException(
                 403,
                 detail={"code": "owner_only", "message": "Only the workspace owner can do this."},
             )
         return workspace
+
+    def owned_workspace_by_id(self, workspace_id):
+        return self._require_owner(self.workspace_by_id(workspace_id))
 
     def version(self, model_version_id):
         version = self._metadata_store.find_model_version(model_version_id=model_version_id)

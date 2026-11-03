@@ -3,6 +3,42 @@ import os
 import pytest
 
 
+class AllowAll:
+    """Stands in for accounts.access.Access in tests about what a route does once the caller
+    is allowed in. What decides whether they are allowed is covered by test_access.py,
+    test_workspace_routes.py and test_route_auth.py."""
+
+    user = {"id": "usr_test", "email": "test@example.com", "full_name": "Test"}
+
+    def workspace(self, slug):
+        return {"id": "ws_test", "slug": slug, "role": "owner", "deploy_enabled": True}
+
+    def owned_workspace(self, slug):
+        return self.workspace(slug)
+
+    def workspace_by_id(self, workspace_id):
+        return {"id": workspace_id, "slug": "test", "role": "owner", "deploy_enabled": True}
+
+    def owned_workspace_by_id(self, workspace_id):
+        return self.workspace_by_id(workspace_id)
+
+    def version(self, model_version_id):
+        return {"id": model_version_id, "workspace_id": "ws_test"}
+
+    def model(self, model_id):
+        return {"id": model_id, "workspace_id": "ws_test"}
+
+
+@pytest.fixture
+def as_member():
+    from accounts.access import get_access
+    from main import app
+
+    app.dependency_overrides[get_access] = AllowAll
+    yield
+    app.dependency_overrides.pop(get_access, None)
+
+
 def pytest_runtest_setup(item):
     """Skip daemon-dependent tests when there is no daemon, and skip real-AWS tests
     unless explicitly opted into — keeps the default suite offline, fast, and free.

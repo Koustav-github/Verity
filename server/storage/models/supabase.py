@@ -11,14 +11,15 @@ class SupabaseMetadataStore:
 
             self.client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"])
 
-    def save_model_version(self, *, sha256, artifact_uri, user_id, args, status):
+    def save_model_version(self, *, sha256, artifact_uri, workspace_id, uploaded_by, args, status):
         model_version_id = f"mv_{uuid.uuid4().hex}"
         self.client.table("model_version").insert(
             {
                 "id": model_version_id,
                 "artifact_sha256": sha256,
                 "artifact_uri": artifact_uri,
-                "user_id": user_id,
+                "workspace_id": workspace_id,
+                "uploaded_by": uploaded_by,
                 "args": args,
                 "status": status,
             }
@@ -64,11 +65,11 @@ class SupabaseMetadataStore:
                 f"update_model_version_status affected no rows for model_version_id={model_version_id!r}"
             )
 
-    def find_model(self, *, user_id, name):
+    def find_model(self, *, workspace_id, name):
         result = (
             self.client.table("model")
             .select("*")
-            .eq("user_id", user_id)
+            .eq("workspace_id", workspace_id)
             .eq("name", name)
             .execute()
         )
@@ -98,12 +99,13 @@ class SupabaseMetadataStore:
         )
         return result.data[0] if result.data else None
 
-    def create_model(self, *, user_id, name, model_class, task_type, alert_email=None):
+    def create_model(self, *, workspace_id, created_by, name, model_class, task_type, alert_email=None):
         model_id = f"mdl_{uuid.uuid4().hex}"
         self.client.table("model").insert(
             {
                 "id": model_id,
-                "user_id": user_id,
+                "workspace_id": workspace_id,
+                "created_by": created_by,
                 "name": name,
                 "model_class": model_class,
                 "task_type": task_type,
@@ -225,8 +227,8 @@ class SupabaseMetadataStore:
         )
         return response.data[0] if response.data else None
 
-    def find_production_version_by_name(self, *, user_id, name):
-        model = self.find_model(user_id=user_id, name=name)
+    def find_production_version_by_name(self, *, workspace_id, name):
+        model = self.find_model(workspace_id=workspace_id, name=name)
         if model is None:
             return None
         return self.find_production_version(model_id=model["id"])
@@ -339,11 +341,11 @@ class SupabaseMetadataStore:
         )
         return result.data or []
 
-    def find_models_by_user(self, *, user_id):
+    def find_models_by_workspace(self, *, workspace_id):
         result = (
             self.client.table("model")
             .select("*")
-            .eq("user_id", user_id)
+            .eq("workspace_id", workspace_id)
             .order("created_at", desc=True)
             .execute()
         )

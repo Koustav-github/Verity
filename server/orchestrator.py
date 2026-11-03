@@ -7,7 +7,8 @@ def build_artifact(
     *,
     payload,
     sha256,
-    user_id,
+    workspace_id,
+    uploaded_by,
     name,
     args,
     blob_store,
@@ -49,7 +50,7 @@ def build_artifact(
     # attached would be silently discarded and the version stranded at `pending` forever.
     if fixture_payload is None:
         existing = find_existing_fn(
-            user_id=user_id, sha256=sha256, name=name, metadata_store=metadata_store
+            workspace_id=workspace_id, sha256=sha256, name=name, metadata_store=metadata_store
         )
         if existing is not None:
             return {
@@ -85,7 +86,8 @@ def build_artifact(
     model_version_id = metadata_store.save_model_version(
         sha256=sha256,
         artifact_uri=artifact_uri,
-        user_id=user_id,
+        workspace_id=workspace_id,
+        uploaded_by=uploaded_by,
         args=args,
         status="pending",
     )
@@ -110,7 +112,8 @@ def build_artifact(
         eval_record = {"id": eval_run_id, **eval_run}
 
     registration = register_fn(
-        user_id=user_id,
+        workspace_id=workspace_id,
+        created_by=uploaded_by,
         name=name,
         model_version_id=model_version_id,
         manifest=manifest,

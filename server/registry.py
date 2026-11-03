@@ -9,8 +9,8 @@ for a read.
 """
 
 
-def list_models(*, user_id, metadata_store):
-    models = metadata_store.find_models_by_user(user_id=user_id)
+def list_models(*, workspace_id, metadata_store):
+    models = metadata_store.find_models_by_workspace(workspace_id=workspace_id)
     result = []
     for model in models:
         production_version = metadata_store.find_production_version(model_id=model["id"])

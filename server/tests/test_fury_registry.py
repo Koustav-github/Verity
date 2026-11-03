@@ -12,20 +12,20 @@ class FakeMetadataStore:
         self.archived = []
         self._next_model_id = 1
 
-    def find_model(self, *, user_id, name):
-        return self.models.get((user_id, name))
+    def find_model(self, *, workspace_id, name):
+        return self.models.get((workspace_id, name))
 
     def find_model_version_by_hash(self, *, model_id, sha256):
         return self.versions.get((model_id, sha256))
 
-    def create_model(self, *, user_id, name, model_class, task_type, alert_email=None):
+    def create_model(self, *, workspace_id, created_by, name, model_class, task_type, alert_email=None):
         model_id = f"mdl_{self._next_model_id}"
         self._next_model_id += 1
         self.created_models.append(
-            {"id": model_id, "user_id": user_id, "name": name,
+            {"id": model_id, "workspace_id": workspace_id, "name": name,
              "model_class": model_class, "task_type": task_type, "alert_email": alert_email}
         )
-        self.models[(user_id, name)] = {"id": model_id}
+        self.models[(workspace_id, name)] = {"id": model_id}
         return model_id
 
     def link_model_version(self, *, model_version_id, model_id):
@@ -48,7 +48,7 @@ def test_find_existing_returns_none_when_no_model_exists_under_that_name():
     store = FakeMetadataStore()
 
     assert find_existing(
-        user_id="u_1", sha256="abc123", name="fraud-classifier", metadata_store=store
+        workspace_id="u_1", sha256="abc123", name="fraud-classifier", metadata_store=store
     ) is None
 
 
@@ -56,7 +56,7 @@ def test_find_existing_returns_none_when_the_model_exists_but_the_hash_does_not_
     store = FakeMetadataStore(models={("u_1", "fraud-classifier"): {"id": "mdl_1"}})
 
     assert find_existing(
-        user_id="u_1", sha256="abc123", name="fraud-classifier", metadata_store=store
+        workspace_id="u_1", sha256="abc123", name="fraud-classifier", metadata_store=store
     ) is None
 
 
@@ -67,7 +67,7 @@ def test_find_existing_returns_the_version_when_both_the_name_and_hash_match():
     )
 
     result = find_existing(
-        user_id="u_1", sha256="abc123", name="fraud-classifier", metadata_store=store
+        workspace_id="u_1", sha256="abc123", name="fraud-classifier", metadata_store=store
     )
 
     assert result == {"id": "mv_1", "status": "production"}
@@ -80,13 +80,13 @@ def test_register_creates_a_model_on_the_first_upload_under_a_new_name():
     store = FakeMetadataStore()
 
     result = register(
-        user_id="u_1", name="fraud-classifier", model_version_id="mv_1",
+        workspace_id="u_1", created_by="usr_1", name="fraud-classifier", model_version_id="mv_1",
         manifest=MANIFEST, verdict=None, eval_run_id=None, metadata_store=store,
     )
 
     assert store.created_models == [
         {
-            "id": result["model_id"], "user_id": "u_1", "name": "fraud-classifier",
+            "id": result["model_id"], "workspace_id": "u_1", "name": "fraud-classifier",
             "model_class": "LogisticRegression", "task_type": "classification",
             "alert_email": None,
         }
@@ -97,7 +97,7 @@ def test_register_reuses_the_existing_model_on_a_second_upload_under_the_same_na
     store = FakeMetadataStore(models={("u_1", "fraud-classifier"): {"id": "mdl_existing"}})
 
     result = register(
-        user_id="u_1", name="fraud-classifier", model_version_id="mv_2",
+        workspace_id="u_1", created_by="usr_1", name="fraud-classifier", model_version_id="mv_2",
         manifest=MANIFEST, verdict=None, eval_run_id=None, metadata_store=store,
     )
 
@@ -109,7 +109,7 @@ def test_register_links_the_model_version_regardless_of_verdict():
     store = FakeMetadataStore()
 
     result = register(
-        user_id="u_1", name="fraud-classifier", model_version_id="mv_1",
+        workspace_id="u_1", created_by="usr_1", name="fraud-classifier", model_version_id="mv_1",
         manifest=MANIFEST, verdict=None, eval_run_id=None, metadata_store=store,
     )
 
@@ -120,7 +120,7 @@ def test_register_with_no_verdict_reports_pending_and_writes_no_status():
     store = FakeMetadataStore()
 
     result = register(
-        user_id="u_1", name="fraud-classifier", model_version_id="mv_1",
+        workspace_id="u_1", created_by="usr_1", name="fraud-classifier", model_version_id="mv_1",
         manifest=MANIFEST, verdict=None, eval_run_id=None, metadata_store=store,
     )
 
@@ -133,7 +133,7 @@ def test_register_with_a_failing_verdict_writes_staging_failed():
     store = FakeMetadataStore()
 
     result = register(
-        user_id="u_1", name="fraud-classifier", model_version_id="mv_1",
+        workspace_id="u_1", created_by="usr_1", name="fraud-classifier", model_version_id="mv_1",
         manifest=MANIFEST, verdict="fail", eval_run_id="evr_1", metadata_store=store,
     )
 
@@ -146,7 +146,7 @@ def test_register_with_an_error_verdict_also_writes_staging_failed():
     store = FakeMetadataStore()
 
     result = register(
-        user_id="u_1", name="fraud-classifier", model_version_id="mv_1",
+        workspace_id="u_1", created_by="usr_1", name="fraud-classifier", model_version_id="mv_1",
         manifest=MANIFEST, verdict="error", eval_run_id="evr_1", metadata_store=store,
     )
 
@@ -158,7 +158,7 @@ def test_register_with_a_passing_verdict_promotes_the_version_to_production():
     store = FakeMetadataStore()
 
     result = register(
-        user_id="u_1", name="fraud-classifier", model_version_id="mv_1",
+        workspace_id="u_1", created_by="usr_1", name="fraud-classifier", model_version_id="mv_1",
         manifest=MANIFEST, verdict="pass", eval_run_id="evr_1", metadata_store=store,
     )
 
@@ -170,7 +170,7 @@ def test_register_with_a_passing_verdict_and_no_incumbent_archives_nothing():
     store = FakeMetadataStore()
 
     result = register(
-        user_id="u_1", name="fraud-classifier", model_version_id="mv_1",
+        workspace_id="u_1", created_by="usr_1", name="fraud-classifier", model_version_id="mv_1",
         manifest=MANIFEST, verdict="pass", eval_run_id="evr_1", metadata_store=store,
     )
 
@@ -186,7 +186,7 @@ def test_register_with_a_passing_verdict_archives_the_current_production_version
     store = StoreWithIncumbent(models={("u_1", "fraud-classifier"): {"id": "mdl_1"}})
 
     result = register(
-        user_id="u_1", name="fraud-classifier", model_version_id="mv_new",
+        workspace_id="u_1", created_by="usr_1", name="fraud-classifier", model_version_id="mv_new",
         manifest=MANIFEST, verdict="pass", eval_run_id="evr_1", metadata_store=store,
     )
 
@@ -199,7 +199,7 @@ def test_register_creates_a_new_model_with_the_given_alert_email():
     store = FakeMetadataStore()
 
     register(
-        user_id="u_1", name="fraud", model_version_id="mv_1",
+        workspace_id="u_1", created_by="usr_1", name="fraud", model_version_id="mv_1",
         manifest={"model_class": "sklearn", "task_type": "classification"},
         verdict=None, eval_run_id=None, metadata_store=store,
         alert_email="ops@example.com",

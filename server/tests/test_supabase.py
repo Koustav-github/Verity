@@ -10,7 +10,8 @@ def test_save_model_version_inserts_a_row_and_returns_its_id():
     model_version_id = store.save_model_version(
         sha256="abc123",
         artifact_uri="s3://verity-artifacts/abc123",
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         args={"framework_hint": "sklearn"},
         status="pending",
     )
@@ -23,7 +24,8 @@ def test_save_model_version_inserts_a_row_and_returns_its_id():
                 "id": model_version_id,
                 "artifact_sha256": "abc123",
                 "artifact_uri": "s3://verity-artifacts/abc123",
-                "user_id": "u_1",
+                "workspace_id": "u_1",
+                "uploaded_by": "usr_1",
                 "args": {"framework_hint": "sklearn"},
                 "status": "pending",
             },
@@ -112,18 +114,18 @@ def test_find_model_returns_the_row_matching_user_and_name():
     fake_client = FakeSupabaseClient(
         rows={
             "model": [
-                {"id": "mdl_1", "user_id": "u_1", "name": "fraud-classifier"},
-                {"id": "mdl_2", "user_id": "u_1", "name": "churn-model"},
+                {"id": "mdl_1", "workspace_id": "u_1", "name": "fraud-classifier"},
+                {"id": "mdl_2", "workspace_id": "u_1", "name": "churn-model"},
             ]
         }
     )
     store = SupabaseMetadataStore(client=fake_client)
 
-    model = store.find_model(user_id="u_1", name="fraud-classifier")
+    model = store.find_model(workspace_id="u_1", name="fraud-classifier")
 
-    assert model == {"id": "mdl_1", "user_id": "u_1", "name": "fraud-classifier"}
+    assert model == {"id": "mdl_1", "workspace_id": "u_1", "name": "fraud-classifier"}
     assert fake_client.calls == [
-        ("model", "select", "*", [("user_id", "u_1"), ("name", "fraud-classifier")])
+        ("model", "select", "*", [("workspace_id", "u_1"), ("name", "fraud-classifier")])
     ]
 
 
@@ -131,7 +133,7 @@ def test_find_model_returns_none_when_no_row_matches():
     fake_client = FakeSupabaseClient(rows={"model": []})
     store = SupabaseMetadataStore(client=fake_client)
 
-    assert store.find_model(user_id="u_1", name="does-not-exist") is None
+    assert store.find_model(workspace_id="u_1", name="does-not-exist") is None
 
 
 def test_find_model_version_by_hash_returns_the_matching_version():
@@ -198,7 +200,7 @@ def test_create_model_inserts_a_row_and_returns_its_id():
     store = SupabaseMetadataStore(client=fake_client)
 
     model_id = store.create_model(
-        user_id="u_1", name="fraud-classifier", model_class="LogisticRegression",
+        workspace_id="u_1", created_by="usr_1", name="fraud-classifier", model_class="LogisticRegression",
         task_type="classification",
     )
 
@@ -208,7 +210,8 @@ def test_create_model_inserts_a_row_and_returns_its_id():
             "model",
             {
                 "id": model_id,
-                "user_id": "u_1",
+                "workspace_id": "u_1",
+                "created_by": "usr_1",
                 "name": "fraud-classifier",
                 "model_class": "LogisticRegression",
                 "task_type": "classification",
@@ -496,13 +499,13 @@ def test_save_manifest_omits_the_serving_columns_for_a_manifest_without_them():
 def test_find_production_version_by_name_returns_none_for_an_unknown_model():
     store = SupabaseMetadataStore(client=FakeSupabaseClient())
 
-    assert store.find_production_version_by_name(user_id="u_1", name="nope") is None
+    assert store.find_production_version_by_name(workspace_id="u_1", name="nope") is None
 
 
 def test_find_production_version_by_name_resolves_the_model_then_its_live_version():
     fake_client = FakeSupabaseClient(
         rows={
-            "model": [{"id": "mdl_1", "user_id": "u_1", "name": "fraud"}],
+            "model": [{"id": "mdl_1", "workspace_id": "u_1", "name": "fraud"}],
             "model_version": [
                 {"id": "mv_1", "model_id": "mdl_1", "status": "archived"},
                 {"id": "mv_2", "model_id": "mdl_1", "status": "production"},
@@ -511,7 +514,7 @@ def test_find_production_version_by_name_resolves_the_model_then_its_live_versio
     )
     store = SupabaseMetadataStore(client=fake_client)
 
-    assert store.find_production_version_by_name(user_id="u_1", name="fraud")["id"] == "mv_2"
+    assert store.find_production_version_by_name(workspace_id="u_1", name="fraud")["id"] == "mv_2"
 
 
 def test_create_model_persists_the_alert_email_when_given():
@@ -519,7 +522,7 @@ def test_create_model_persists_the_alert_email_when_given():
     store = SupabaseMetadataStore(client=fake_client)
 
     store.create_model(
-        user_id="u_1", name="fraud", model_class="sklearn",
+        workspace_id="u_1", created_by="usr_1", name="fraud", model_class="sklearn",
         task_type="classification", alert_email="ops@example.com",
     )
 
@@ -530,7 +533,7 @@ def test_create_model_omits_alert_email_when_not_given():
     fake_client = FakeSupabaseClient()
     store = SupabaseMetadataStore(client=fake_client)
 
-    store.create_model(user_id="u_1", name="fraud", model_class="sklearn", task_type="classification")
+    store.create_model(workspace_id="u_1", created_by="usr_1", name="fraud", model_class="sklearn", task_type="classification")
 
     # Explicit None, not silently dropped: a fresh model legitimately has no configured
     # recipient, and the column should say so rather than never having been written.
@@ -708,28 +711,28 @@ def test_find_alert_events_returns_rows_for_the_version_newest_first():
     assert [a["id"] for a in alerts] == ["alrt_2", "alrt_1"]
 
 
-def test_find_models_by_user_returns_every_model_for_that_user():
+def test_find_models_by_workspace_returns_every_model_for_that_user():
     fake_client = FakeSupabaseClient(
         rows={
             "model": [
-                {"id": "mdl_1", "user_id": "u_1", "name": "fraud"},
-                {"id": "mdl_2", "user_id": "u_2", "name": "churn"},
+                {"id": "mdl_1", "workspace_id": "u_1", "name": "fraud"},
+                {"id": "mdl_2", "workspace_id": "u_2", "name": "churn"},
             ]
         }
     )
     store = SupabaseMetadataStore(client=fake_client)
 
-    models = store.find_models_by_user(user_id="u_1")
+    models = store.find_models_by_workspace(workspace_id="u_1")
 
-    assert models == [{"id": "mdl_1", "user_id": "u_1", "name": "fraud"}]
-    assert fake_client.calls == [("model", "select", "*", [("user_id", "u_1")])]
+    assert models == [{"id": "mdl_1", "workspace_id": "u_1", "name": "fraud"}]
+    assert fake_client.calls == [("model", "select", "*", [("workspace_id", "u_1")])]
 
 
-def test_find_models_by_user_returns_an_empty_list_for_an_unknown_user():
+def test_find_models_by_workspace_returns_an_empty_list_for_an_unknown_user():
     fake_client = FakeSupabaseClient(rows={"model": []})
     store = SupabaseMetadataStore(client=fake_client)
 
-    assert store.find_models_by_user(user_id="nobody") == []
+    assert store.find_models_by_workspace(workspace_id="nobody") == []
 
 
 def test_find_model_versions_orders_newest_first():

@@ -29,10 +29,10 @@ class FakeMetadataStore:
         self.status_updates = []
         self.monitoring_configs = {}
 
-    def save_model_version(self, *, sha256, artifact_uri, user_id, args, status):
+    def save_model_version(self, *, sha256, artifact_uri, workspace_id, uploaded_by, args, status):
         self.model_versions[sha256] = {
             "artifact_uri": artifact_uri,
-            "user_id": user_id,
+            "workspace_id": workspace_id,
             "args": args,
             "status": status,
         }
@@ -91,7 +91,8 @@ def test_build_artifact_stores_bytes_metadata_and_manifest_then_returns_a_record
     result = build_artifact(
         payload=payload,
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={"framework_hint": "sklearn"},
         blob_store=blob_store,
@@ -134,7 +135,8 @@ def test_a_fixture_supplied_at_ingest_is_stored_and_evaluated_in_the_same_pass()
     result = build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=blob_store,
@@ -164,7 +166,8 @@ def test_the_fixture_descriptor_records_where_the_test_set_actually_landed():
     build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=blob_store,
@@ -190,7 +193,8 @@ def test_without_a_fixture_nothing_is_evaluated_and_the_version_stays_pending():
     result = build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=FakeBlobStore(),
@@ -223,7 +227,8 @@ def test_an_exact_repeat_of_name_and_hash_short_circuits_before_anything_else_ru
     result = build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=type("ExplodingBlobStore", (), {"put": must_not_run})(),
@@ -253,7 +258,8 @@ def test_build_artifact_rejects_a_payload_whose_actual_digest_does_not_match_the
         build_artifact(
             payload=payload,
             sha256="not-the-real-digest-of-this-payload",
-            user_id="u_1",
+            workspace_id="u_1",
+            uploaded_by="usr_1",
             name="fake-model",
             args={},
             blob_store=FakeBlobStore(),
@@ -281,7 +287,8 @@ def test_an_upload_with_a_fixture_is_not_deduped_even_if_an_identical_no_fixture
     result = build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=blob_store,
@@ -310,7 +317,8 @@ def test_the_dedup_check_is_given_the_users_id_hash_and_name():
     build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=FakeBlobStore(),
@@ -320,7 +328,7 @@ def test_the_dedup_check_is_given_the_users_id_hash_and_name():
         register_fn=fake_register,
     )
 
-    assert seen["user_id"] == "u_1"
+    assert seen["workspace_id"] == "u_1"
     assert seen["sha256"] == FAKE_MODEL_SHA256
     assert seen["name"] == "fake-model"
 
@@ -331,7 +339,8 @@ def test_a_passing_verdict_promotes_the_version_to_production():
     result = build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=FakeBlobStore(),
@@ -353,7 +362,8 @@ def test_a_failing_verdict_holds_the_version_at_staging_failed():
     result = build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=FakeBlobStore(),
@@ -375,7 +385,8 @@ def test_an_eval_that_errored_also_holds_the_version_at_staging_failed():
     result = build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=FakeBlobStore(),
@@ -401,7 +412,8 @@ def test_register_is_called_even_when_no_fixture_was_supplied():
     build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=FakeBlobStore(),
@@ -426,7 +438,8 @@ def test_register_receives_the_eval_run_id_and_verdict_when_an_eval_ran():
     build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=FakeBlobStore(),
@@ -450,7 +463,8 @@ def test_the_final_response_surfaces_which_version_was_archived_by_a_promotion()
     result = build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=FakeBlobStore(),
@@ -480,7 +494,8 @@ def test_a_promoted_version_gets_monitoring_configured():
     result = build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=FakeBlobStore(),
@@ -506,7 +521,8 @@ def test_a_version_that_was_not_promoted_gets_no_monitoring_config():
     result = build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=FakeBlobStore(),
@@ -531,7 +547,8 @@ def test_a_falcon_failure_does_not_lose_a_promotion_that_already_succeeded():
     result = build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=FakeBlobStore(),
@@ -556,7 +573,8 @@ def test_an_upload_with_no_fixture_is_never_monitored():
     result = build_artifact(
         payload=cloudpickle.dumps({"kind": "fake-model"}),
         sha256=FAKE_MODEL_SHA256,
-        user_id="u_1",
+        workspace_id="u_1",
+        uploaded_by="usr_1",
         name="fake-model",
         args={},
         blob_store=FakeBlobStore(),
@@ -579,7 +597,8 @@ def _build(**overrides):
     kwargs = {
         "payload": payload,
         "sha256": hashlib.sha256(payload).hexdigest(),
-        "user_id": "u_1",
+        "workspace_id": "u_1",
+        "uploaded_by": "usr_1",
         "name": "fake-model",
         "args": {},
         "blob_store": FakeBlobStore(),

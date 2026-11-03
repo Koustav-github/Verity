@@ -5,12 +5,15 @@ from main import app, get_metadata_store, get_predict_transport, get_quality_che
 from serving.sink import TelemetrySink
 
 
+pytestmark = pytest.mark.usefixtures("as_member")
+
+
 class FakeStore:
     def __init__(self, version=None, deployment=None):
         self.version = version
         self.deployment = deployment
 
-    def find_production_version_by_name(self, *, user_id, name):
+    def find_production_version_by_name(self, *, workspace_id, name):
         return self.version
 
     def find_live_deployment(self, *, model_version_id):
@@ -70,7 +73,7 @@ def test_predict_forwards_the_body_to_the_live_container():
     client = _client(FakeStore(VERSION, LIVE), FakeSink(), transport)
 
     body = client.post(
-        "/users/u_1/models/fraud/predict", json={"instances": [[1.0, 2.0]]}
+        "/workspaces/u_1/models/fraud/predict", json={"instances": [[1.0, 2.0]]}
     ).json()
 
     assert body["predictions"] == [1]
@@ -86,7 +89,7 @@ def test_predict_survives_a_non_dict_json_body_from_the_container():
     transport = FakeTransport(payload=[1, 2, 3])
     client = _client(FakeStore(VERSION, LIVE), FakeSink(), transport)
 
-    response = client.post("/users/u_1/models/fraud/predict", json={"instances": [[1.0]]})
+    response = client.post("/workspaces/u_1/models/fraud/predict", json={"instances": [[1.0]]})
 
     assert response.status_code == 200
     body = response.json()
@@ -97,7 +100,7 @@ def test_predict_survives_a_non_dict_json_body_from_the_container():
 def test_predict_404s_distinctly_when_the_model_name_is_unknown():
     client = _client(FakeStore(None, None), FakeSink(), FakeTransport())
 
-    response = client.post("/users/u_1/models/nope/predict", json={"instances": [[1.0]]})
+    response = client.post("/workspaces/u_1/models/nope/predict", json={"instances": [[1.0]]})
 
     assert response.status_code == 404
     assert "no production version" in response.json()["detail"].lower()
@@ -106,7 +109,7 @@ def test_predict_404s_distinctly_when_the_model_name_is_unknown():
 def test_predict_404s_distinctly_when_the_version_is_promoted_but_not_deployed():
     client = _client(FakeStore(VERSION, None), FakeSink(), FakeTransport())
 
-    response = client.post("/users/u_1/models/fraud/predict", json={"instances": [[1.0]]})
+    response = client.post("/workspaces/u_1/models/fraud/predict", json={"instances": [[1.0]]})
 
     assert response.status_code == 404
     # One undifferentiated 404 would conflate "wrong name" with "deploy failed", which
@@ -118,7 +121,7 @@ def test_a_successful_prediction_is_recorded_as_telemetry():
     sink = FakeSink()
     client = _client(FakeStore(VERSION, LIVE), sink, FakeTransport())
 
-    client.post("/users/u_1/models/fraud/predict", json={"instances": [[1.0, 2.0]]})
+    client.post("/workspaces/u_1/models/fraud/predict", json={"instances": [[1.0, 2.0]]})
 
     event = sink.events[0]
     assert event["model_version_id"] == "mv_1"
@@ -135,7 +138,7 @@ def test_a_failing_prediction_is_recorded_as_an_error_event():
     transport = FakeTransport(error=ConnectionError("container is gone"))
     client = _client(FakeStore(VERSION, LIVE), sink, transport)
 
-    response = client.post("/users/u_1/models/fraud/predict", json={"instances": [[1.0]]})
+    response = client.post("/workspaces/u_1/models/fraud/predict", json={"instances": [[1.0]]})
 
     assert response.status_code == 502
     assert sink.events[0]["status"] == "error"
@@ -147,7 +150,7 @@ def test_a_broken_telemetry_sink_cannot_break_a_working_prediction():
 
     # Falcon's governing rule, applied to the proxy: monitoring must never be why
     # inference fails.
-    response = client.post("/users/u_1/models/fraud/predict", json={"instances": [[1.0]]})
+    response = client.post("/workspaces/u_1/models/fraud/predict", json={"instances": [[1.0]]})
 
     assert response.status_code == 200
     assert response.json()["predictions"] == [1]
@@ -261,7 +264,7 @@ def test_predict_returns_a_prediction_id():
     client = _client(FakeStore(VERSION, LIVE), FakeSink(), FakeTransport())
 
     body = client.post(
-        "/users/u_1/models/fraud/predict", json={"instances": [[1.0, 2.0]]}
+        "/workspaces/u_1/models/fraud/predict", json={"instances": [[1.0, 2.0]]}
     ).json()
 
     assert body["prediction_id"].startswith("pred_")
@@ -272,7 +275,7 @@ def test_the_prediction_id_is_recorded_on_the_telemetry_event():
     client = _client(FakeStore(VERSION, LIVE), sink, FakeTransport())
 
     body = client.post(
-        "/users/u_1/models/fraud/predict", json={"instances": [[1.0]]}
+        "/workspaces/u_1/models/fraud/predict", json={"instances": [[1.0]]}
     ).json()
 
     assert sink.events[0]["prediction_id"] == body["prediction_id"]
@@ -361,7 +364,7 @@ def test_a_dead_container_retires_its_live_row_and_says_to_redeploy():
     store = UpdatingStore(VERSION, DOCKER_LIVE)
     client = _client_with_liveness(store, lambda container_id: False)
 
-    response = client.post("/users/u_1/models/fraud/predict", json={"instances": [[1.0]]})
+    response = client.post("/workspaces/u_1/models/fraud/predict", json={"instances": [[1.0]]})
 
     # 503, not 502: nothing is there to answer, and retrying will not change that.
     assert response.status_code == 503
@@ -374,7 +377,7 @@ def test_a_running_container_that_failed_to_answer_stays_live():
     store = UpdatingStore(VERSION, DOCKER_LIVE)
     client = _client_with_liveness(store, lambda container_id: True)
 
-    response = client.post("/users/u_1/models/fraud/predict", json={"instances": [[1.0]]})
+    response = client.post("/workspaces/u_1/models/fraud/predict", json={"instances": [[1.0]]})
 
     assert response.status_code == 502
     assert store.updates == []
@@ -387,7 +390,7 @@ def test_an_unanswerable_liveness_check_never_retires_a_row():
     store = UpdatingStore(VERSION, DOCKER_LIVE)
     client = _client_with_liveness(store, cannot_tell)
 
-    response = client.post("/users/u_1/models/fraud/predict", json={"instances": [[1.0]]})
+    response = client.post("/workspaces/u_1/models/fraud/predict", json={"instances": [[1.0]]})
 
     assert response.status_code == 502
     assert store.updates == []

@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from typing import Callable, Literal
 
 from accounts import security
+from accounts.access import get_access
 from accounts.deps import get_metadata_store
 from accounts.routes import router as auth_router
 from accounts.workspace_routes import router as workspace_router
@@ -144,7 +145,7 @@ class TelemetryBatch(BaseModel):
 @app.post("/ingest")
 async def ingest(
     artifact: UploadFile,
-    user_id: str = Form(...),
+    workspace: str = Form(...),
     name: str = Form(...),
     sha256: str = Form(...),
     args: str = Form("{}"),
@@ -153,7 +154,10 @@ async def ingest(
     environment: str | None = Form(None),
     alert_email: str | None = Form(None),
     build_artifact_fn: Callable = Depends(get_build_artifact),
+    access=Depends(get_access),
 ):
+    # Before reading the upload, so someone with no access can't make the server hold it.
+    workspace_id = access.workspace(workspace)["id"]
     payload = await artifact.read()
     # No fixture means no eval: the version is stored and identified, and stays
     # `pending` until something gives Nat data to judge it against.
@@ -161,7 +165,8 @@ async def ingest(
     return build_artifact_fn(
         payload = payload,
         sha256 = sha256,
-        user_id=user_id,
+        workspace_id=workspace_id,
+        uploaded_by=access.user["id"],
         name=name,
         args=json.loads(args),
         fixture_payload=fixture_payload,
@@ -177,7 +182,12 @@ async def ingest_telemetry(
     batch: TelemetryBatch,
     metadata_store=Depends(get_metadata_store),
     systemic_check=Depends(get_systemic_check),
+    access=Depends(get_access),
 ):
+    # All checked before any are written. One event for someone else's model rejects the
+    # whole batch, rather than quietly feeding the rest into their alerting.
+    for model_version_id in {event.model_version_id for event in batch.events}:
+        access.version(model_version_id)
     written = metadata_store.save_telemetry_events(
         # mode="json" so `occurred_at` (a datetime) serializes back to an ISO string —
         # the Supabase client can't JSON-serialize a raw datetime object.
@@ -195,7 +205,9 @@ async def read_telemetry(
     model_version_id: str,
     hours: float = 24.0,
     metadata_store=Depends(get_metadata_store),
+    access=Depends(get_access),
 ):
+    access.version(model_version_id)
     since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
     events = metadata_store.find_telemetry_events(
         model_version_id=model_version_id, since=since, limit=TELEMETRY_READ_LIMIT
@@ -228,21 +240,29 @@ async def read_telemetry(
 async def read_alerts(
     model_version_id: str,
     metadata_store=Depends(get_metadata_store),
+    access=Depends(get_access),
 ):
+    access.version(model_version_id)
     alerts = metadata_store.find_alert_events(model_version_id=model_version_id)
     return {"model_version_id": model_version_id, "alerts": alerts}
 
 
-@app.get("/users/{user_id}/models")
-async def list_models(user_id: str, metadata_store=Depends(get_metadata_store)):
+@app.get("/workspaces/{slug}/models")
+async def list_models(
+    slug: str, metadata_store=Depends(get_metadata_store), access=Depends(get_access)
+):
+    workspace = access.workspace(slug)
     return {
-        "user_id": user_id,
-        "models": registry.list_models(user_id=user_id, metadata_store=metadata_store),
+        "workspace": slug,
+        "models": registry.list_models(workspace_id=workspace["id"], metadata_store=metadata_store),
     }
 
 
 @app.get("/models/{model_id}/versions")
-async def list_versions(model_id: str, metadata_store=Depends(get_metadata_store)):
+async def list_versions(
+    model_id: str, metadata_store=Depends(get_metadata_store), access=Depends(get_access)
+):
+    access.model(model_id)
     return {
         "model_id": model_id,
         "versions": registry.list_versions(model_id=model_id, metadata_store=metadata_store),
@@ -251,8 +271,9 @@ async def list_versions(model_id: str, metadata_store=Depends(get_metadata_store
 
 @app.get("/model_versions/{model_version_id}")
 async def read_version_detail(
-    model_version_id: str, metadata_store=Depends(get_metadata_store)
+    model_version_id: str, metadata_store=Depends(get_metadata_store), access=Depends(get_access)
 ):
+    access.version(model_version_id)
     detail = registry.get_version_detail(
         model_version_id=model_version_id, metadata_store=metadata_store
     )
@@ -266,7 +287,9 @@ async def read_download_urls(
     model_version_id: str,
     metadata_store=Depends(get_metadata_store),
     blob_store=Depends(get_blob_store),
+    access=Depends(get_access),
 ):
+    access.version(model_version_id)
     urls = registry.get_download_urls(
         model_version_id=model_version_id, metadata_store=metadata_store, blob_store=blob_store
     )
@@ -275,25 +298,25 @@ async def read_download_urls(
     return urls
 
 
-@app.post("/users/{user_id}/models/{name}/predict")
+@app.post("/workspaces/{slug}/models/{name}/predict")
 async def predict(
-    user_id: str,
+    slug: str,
     name: str,
     body: dict,
     metadata_store=Depends(get_metadata_store),
     sink=Depends(get_telemetry_sink),
     transport=Depends(get_predict_transport),
     is_running=Depends(get_container_liveness),
+    access=Depends(get_access),
 ):
-    # user_id is in the path because model names are unique per user, not globally
-    # (Schemas.md: UNIQUE (user_id, name)), and no auth exists yet to supply it
-    # implicitly. At V1.5 the API key identifies the org and this collapses to
-    # /models/{name}/predict — the extra segment is temporary and load-bearing.
-    version = metadata_store.find_production_version_by_name(user_id=user_id, name=name)
+    # The workspace is in the path because model names are unique per workspace, not globally
+    # (Schemas.md: UNIQUE (workspace_id, name)), and a caller can belong to several.
+    workspace = access.workspace(slug)
+    version = metadata_store.find_production_version_by_name(
+        workspace_id=workspace["id"], name=name
+    )
     if version is None:
-        raise HTTPException(
-            404, f"no production version of {name!r} for user {user_id!r}"
-        )
+        raise HTTPException(404, f"no production version of {name!r} in this workspace")
 
     deployment = metadata_store.find_live_deployment(model_version_id=version["id"])
     if deployment is None:
@@ -360,7 +383,9 @@ def redeploy_version(
     metadata_store=Depends(get_metadata_store),
     blob_store=Depends(get_blob_store),
     redeploy=Depends(get_redeploy),
+    access=Depends(get_access),
 ):
+    access.version(model_version_id)
     # Sync `def` on purpose: a deploy blocks for minutes (image build, ECR push, Fargate
     # start, health wait), so FastAPI must run it in its threadpool, off the event loop.
     from serving.deploy import DeployError
@@ -429,10 +454,14 @@ async def report_outcomes(
     batch: OutcomeBatch,
     metadata_store=Depends(get_metadata_store),
     quality_check=Depends(get_quality_check),
+    access=Depends(get_access),
 ):
     event = metadata_store.find_telemetry_event_by_prediction_id(prediction_id=prediction_id)
     if event is None:
         raise HTTPException(404, f"no prediction found for {prediction_id!r}")
+    # These outcomes feed Falcon's quality alerts, so a stranger reporting fabricated correct
+    # results could hide a degrading model. This closes the gap architecture.md called out.
+    access.version(event["model_version_id"])
 
     predictions = (event.get("prediction") or {}).get("predictions") or []
     # Validated as a full pass over batch.outcomes before any save_label_event call, so
