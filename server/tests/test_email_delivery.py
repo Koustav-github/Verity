@@ -32,6 +32,17 @@ def test_console_backend_logs_and_does_not_touch_ses(monkeypatch, caplog):
     assert "the link" in caplog.text
 
 
+def test_console_email_is_visible_without_any_logging_setup(monkeypatch, caplog):
+    # Under plain uvicorn nothing configures logging, so anything below WARNING vanishes and a
+    # local signup would be stuck waiting for a link nobody can see.
+    monkeypatch.setenv("VERITY_EMAIL_BACKEND", "console")
+
+    with caplog.at_level(logging.DEBUG, logger="verity.email"):
+        email_delivery.send_email(to="a@example.com", subject="Hi", body="the link")
+
+    assert caplog.records[-1].levelno >= logging.WARNING
+
+
 def test_ses_is_the_default_and_uses_ses_sender(monkeypatch):
     monkeypatch.setenv("SES_SENDER", "Verity <from@example.com>")
     ses = FakeSes()
