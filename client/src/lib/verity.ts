@@ -3,8 +3,18 @@
 // just from the browser: multipart form data, a client-computed sha256 the server
 // re-verifies against the actual bytes, and an optional fixture for evaluation.
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_VERITY_API ?? "http://127.0.0.1:8000";
+import { API_BASE, apiError, apiFetch, postJson } from "./api";
+
+const NO_ACCESS_MESSAGE = "You no longer have access to this, or it doesn't exist.";
+
+async function failure(response: Response, doing: string): Promise<IngestError> {
+  // Someone removed from a workspace with a page still open lands here. The status code alone
+  // would tell them nothing about what happened.
+  if (response.status === 404) {
+    return new IngestError(NO_ACCESS_MESSAGE);
+  }
+  return new IngestError(`Couldn't ${doing} (${response.status}).`);
+}
 
 export type FixtureDescriptor = {
   kind: string;
@@ -58,8 +68,8 @@ export type IngestResult = {
   deduplicated?: boolean;
   archived_model_version_id?: string | null;
   monitoring_config?: { id: string; metrics: string[] } | null;
-  // Null for a version that wasn't promoted, or whose deploy failed non-fatally —
-  // a null here is never itself an error; check `status` for that.
+  // Null until the workspace owner deploys. A promoted version with no deployment is the normal
+  // state after an upload, not an error; check `status` for that.
   deployment?: Deployment | null;
 };
 
@@ -80,16 +90,16 @@ export async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
 export async function ingest(options: {
   modelBytes: ArrayBuffer;
   name: string;
-  userId: string;
+  workspace: string;
   fixture?: { bytes: ArrayBuffer; descriptor: FixtureDescriptor };
 }): Promise<IngestResult> {
-  const { modelBytes, name, userId, fixture } = options;
+  const { modelBytes, name, workspace, fixture } = options;
   const modelSha = await sha256Hex(modelBytes);
 
   const form = new FormData();
   form.append("artifact", new Blob([modelBytes]), "artifact");
   form.append("sha256", modelSha);
-  form.append("user_id", userId);
+  form.append("workspace", workspace);
   form.append("name", name);
   form.append("args", "{}");
 
@@ -100,7 +110,7 @@ export async function ingest(options: {
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}/ingest`, { method: "POST", body: form });
+    response = await apiFetch("/ingest", { method: "POST", body: form });
   } catch {
     throw new IngestError(
       `Couldn't reach the Verity server at ${API_BASE}. Is it running (uvicorn main:app --port 8000)?`,
@@ -108,9 +118,12 @@ export async function ingest(options: {
   }
 
   if (!response.ok) {
+    if (response.status === 404) {
+      throw new IngestError(NO_ACCESS_MESSAGE);
+    }
     let detail: unknown;
     try {
-      detail = await response.json();
+      detail = await response.clone().json();
     } catch {
       detail = await response.text();
     }
@@ -144,11 +157,9 @@ export type TelemetrySummary = {
 export async function fetchTelemetry(
   modelVersionId: string,
 ): Promise<TelemetrySummary> {
-  const response = await fetch(
-    `${API_BASE}/models/${encodeURIComponent(modelVersionId)}/telemetry`,
-  );
+  const response = await apiFetch(`/models/${encodeURIComponent(modelVersionId)}/telemetry`);
   if (!response.ok) {
-    throw new IngestError(`Couldn't read telemetry (${response.status}).`);
+    throw await failure(response, "read telemetry");
   }
   return response.json();
 }
@@ -183,11 +194,9 @@ export type AlertEvent = {
 export async function fetchAlerts(
   modelVersionId: string,
 ): Promise<AlertEvent[]> {
-  const response = await fetch(
-    `${API_BASE}/models/${encodeURIComponent(modelVersionId)}/alerts`,
-  );
+  const response = await apiFetch(`/models/${encodeURIComponent(modelVersionId)}/alerts`);
   if (!response.ok) {
-    throw new IngestError(`Couldn't read alerts (${response.status}).`);
+    throw await failure(response, "read alerts");
   }
   const body: { model_version_id: string; alerts: AlertEvent[] } = await response.json();
   return body.alerts;
@@ -202,12 +211,12 @@ export type ModelSummary = {
   production_version_id: string | null;
 };
 
-export async function fetchModels(userId: string): Promise<ModelSummary[]> {
-  const response = await fetch(`${API_BASE}/users/${encodeURIComponent(userId)}/models`);
+export async function fetchModels(workspace: string): Promise<ModelSummary[]> {
+  const response = await apiFetch(`/workspaces/${encodeURIComponent(workspace)}/models`);
   if (!response.ok) {
-    throw new IngestError(`Couldn't list models (${response.status}).`);
+    throw await failure(response, "list models");
   }
-  const body: { user_id: string; models: ModelSummary[] } = await response.json();
+  const body: { workspace: string; models: ModelSummary[] } = await response.json();
   return body.models;
 }
 
@@ -218,20 +227,18 @@ export type VersionSummary = {
 };
 
 export async function fetchVersions(modelId: string): Promise<VersionSummary[]> {
-  const response = await fetch(`${API_BASE}/models/${encodeURIComponent(modelId)}/versions`);
+  const response = await apiFetch(`/models/${encodeURIComponent(modelId)}/versions`);
   if (!response.ok) {
-    throw new IngestError(`Couldn't list versions (${response.status}).`);
+    throw await failure(response, "list versions");
   }
   const body: { model_id: string; versions: VersionSummary[] } = await response.json();
   return body.versions;
 }
 
 export async function fetchVersionDetail(modelVersionId: string): Promise<IngestResult> {
-  const response = await fetch(
-    `${API_BASE}/model_versions/${encodeURIComponent(modelVersionId)}`,
-  );
+  const response = await apiFetch(`/model_versions/${encodeURIComponent(modelVersionId)}`);
   if (!response.ok) {
-    throw new IngestError(`Couldn't read version detail (${response.status}).`);
+    throw await failure(response, "read version detail");
   }
   return response.json();
 }
@@ -243,11 +250,20 @@ export type DownloadUrls = {
 };
 
 export async function fetchDownloadUrls(modelVersionId: string): Promise<DownloadUrls> {
-  const response = await fetch(
-    `${API_BASE}/model_versions/${encodeURIComponent(modelVersionId)}/download-urls`,
+  const response = await apiFetch(
+    `/model_versions/${encodeURIComponent(modelVersionId)}/download-urls`,
   );
   if (!response.ok) {
-    throw new IngestError(`Couldn't get download links (${response.status}).`);
+    throw await failure(response, "get download links");
+  }
+  return response.json();
+}
+
+/** Blocks for minutes on a cold build: the image, the push, the container, the health wait. */
+export async function deployVersion(modelVersionId: string): Promise<Deployment> {
+  const response = await postJson(`/model_versions/${encodeURIComponent(modelVersionId)}/deploy`);
+  if (!response.ok) {
+    throw await apiError(response, `Couldn't deploy this version (${response.status}).`);
   }
   return response.json();
 }

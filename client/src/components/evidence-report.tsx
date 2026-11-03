@@ -2,7 +2,7 @@ import type { IngestResult } from "@/lib/verity";
 import { VerdictStamp } from "./verdict-stamp";
 import { TelemetryPanel } from "./telemetry-panel";
 import { TracesPanel } from "./traces-panel";
-import { DeploymentCard } from "./deployment-card";
+import { DeployPanel } from "./deploy-panel";
 import { AlertsPanel } from "./alerts-panel";
 import { Panel, LeaderRow } from "./panel";
 import { StatusBadge } from "./status-badge";
@@ -204,7 +204,7 @@ export function EvidenceReport({ result }: { result: IngestResult }) {
           </Panel>
         )}
 
-        {result.deployment && <DeploymentCard deployment={result.deployment} />}
+        <DeployPanel result={result} />
 
         {result.monitoring_config && (
           <>

@@ -5,11 +5,11 @@ import { fetchModels, type ModelSummary } from "@/lib/verity";
 import { Panel, RefreshButton } from "./panel";
 
 export function ModelList({
-  userId,
+  workspace,
   selectedModelId,
   onSelect,
 }: {
-  userId: string;
+  workspace: string;
   selectedModelId?: string | null;
   onSelect: (modelId: string) => void;
 }) {
@@ -18,7 +18,7 @@ export function ModelList({
 
   async function load() {
     try {
-      setModels(await fetchModels(userId));
+      setModels(await fetchModels(workspace));
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -28,16 +28,16 @@ export function ModelList({
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+  }, [workspace]);
 
   return (
-    <Panel title={`Models — ${userId}`} action={<RefreshButton onClick={load} />}>
+    <Panel title="Models" action={<RefreshButton onClick={load} />}>
       {error && <p className="text-xs text-fail">{error}</p>}
       {!error && !models && <p className="text-xs text-ink-soft">Reading models…</p>}
 
       {models && models.length === 0 && (
         <p className="text-xs text-ink-soft">
-          No models under this user id yet. Upload one and it appears here.
+          No models in this workspace yet. Upload one and it appears here.
         </p>
       )}
 

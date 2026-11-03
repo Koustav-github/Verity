@@ -24,13 +24,13 @@ export function DeploymentCard({ deployment }: { deployment: Deployment }) {
                 what records the telemetry shown below. The container's own URL changes
                 every deploy and bypasses all of it. */}
             <pre className="overflow-x-auto border border-rule bg-paper px-2 py-1.5 text-[11px] leading-relaxed">
-{`POST /users/<user_id>/models/<name>/predict
+{`POST /workspaces/<workspace>/models/<name>/predict
+Authorization: Bearer <token>
 {"instances": [...]}`}
             </pre>
             <p className="mt-1 text-[11px] text-ink-soft">
-              Stable across promotions, and the only path that records telemetry. Hitting{" "}
-              <code>{deployment.endpoint_url}/predict</code> directly works too, but that
-              address changes on every deploy and bypasses monitoring.
+              Stable across promotions, needs a workspace member&apos;s login, and is the only
+              path that records telemetry.
             </p>
           </div>
         </>
@@ -45,7 +45,7 @@ export function DeploymentCard({ deployment }: { deployment: Deployment }) {
           </p>
           <p className="mt-2 text-xs text-ink-soft">
             The promotion above still succeeded — a deploy failure never undoes it. Fix the
-            cause and re-upload to retry.
+            cause and deploy again.
           </p>
         </>
       )}
@@ -53,8 +53,7 @@ export function DeploymentCard({ deployment }: { deployment: Deployment }) {
       {deployment.status === "building" && (
         <p className="text-xs text-ink-soft">
           Still building — this response returned before the image finished. Refresh
-          shortly. If it never leaves this state, the server was interrupted mid-deploy;
-          re-upload to retry.
+          shortly. If it never leaves this state, the server was interrupted mid-deploy.
         </p>
       )}
 

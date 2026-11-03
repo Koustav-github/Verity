@@ -12,7 +12,7 @@ import { VersionDetail } from "./version-detail";
  * stay on screen as context; below that the original one-thing-at-a-time flow is still
  * the right call, so the same components render in a stack instead.
  */
-export function ModelsBrowser({ userId }: { userId: string }) {
+export function ModelsBrowser({ workspace }: { workspace: string }) {
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
 
@@ -29,7 +29,7 @@ export function ModelsBrowser({ userId }: { userId: string }) {
       <div className="lg:sticky lg:top-8 lg:max-h-[calc(100vh-4rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
         <div className={selectedModelId ? "hidden lg:block" : ""}>
           <ModelList
-            userId={userId}
+            workspace={workspace}
             selectedModelId={selectedModelId}
             onSelect={selectModel}
           />

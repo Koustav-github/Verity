@@ -311,7 +311,8 @@ def verify(
         password_hash=token.get("pending_password_hash"),
         full_name=token.get("pending_full_name"),
     )
-    return {"already_verified": False}
+    # Returned so the page can log them straight in with the password they just typed.
+    return {"already_verified": False, "email": user["email"]}
 
 
 def _resend_work(accounts, mailer, email, password_hash, next_path):

@@ -528,6 +528,18 @@ def test_verify_is_single_use(client, env):
     assert second.json()["already_verified"] is True
 
 
+def test_verify_returns_the_email_only_after_the_password_checked_out(client, env):
+    _, mailer, _ = env
+    _signup(client)
+    token = mailer.token()
+
+    verified = client.post("/auth/verify", json={"token": token, "password": PASSWORD})
+    again = client.post("/auth/verify", json={"token": token, "password": "not the right one"})
+
+    assert verified.json()["email"] == "alice@example.com"
+    assert "email" not in again.json()
+
+
 def test_verify_expired_token_rejected(client, env):
     store, mailer, _ = env
     _signup(client)
