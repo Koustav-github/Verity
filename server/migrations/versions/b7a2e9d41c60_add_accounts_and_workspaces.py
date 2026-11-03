@@ -85,22 +85,6 @@ def upgrade() -> None:
     )
     op.create_index("ix_workspace_member_user_id", "workspace_member", ["user_id"])
     op.create_table(
-        "workspace_removal",
-        sa.Column(
-            "workspace_id",
-            sa.Text(),
-            sa.ForeignKey("workspace.id", ondelete="CASCADE"),
-            primary_key=True,
-        ),
-        sa.Column(
-            "user_id",
-            sa.Text(),
-            sa.ForeignKey("app_user.id", ondelete="CASCADE"),
-            primary_key=True,
-        ),
-        sa.Column("removed_at", sa.DateTime(timezone=True), nullable=False),
-    )
-    op.create_table(
         "workspace_invite",
         sa.Column("id", sa.Text(), primary_key=True),
         sa.Column(
@@ -194,7 +178,6 @@ def downgrade() -> None:
     op.drop_table("email_token")
     op.drop_table("refresh_token")
     op.drop_table("workspace_invite")
-    op.drop_table("workspace_removal")
     op.drop_table("workspace_member")
     op.drop_table("workspace")
     op.drop_table("app_user")

@@ -204,22 +204,6 @@ class SupabaseAccountStore:
             "user_id", user_id
         ).execute()
 
-    def record_removal(self, *, workspace_id, user_id):
-        self.client.table("workspace_removal").upsert(
-            {"workspace_id": workspace_id, "user_id": user_id, "removed_at": _now()},
-            on_conflict="workspace_id,user_id",
-        ).execute()
-
-    def find_removal(self, *, workspace_id, user_id):
-        result = (
-            self.client.table("workspace_removal")
-            .select("removed_at")
-            .eq("workspace_id", workspace_id)
-            .eq("user_id", user_id)
-            .execute()
-        )
-        return result.data[0]["removed_at"] if result.data else None
-
     def list_members(self, *, workspace_id):
         result = (
             self.client.table("workspace_member")
@@ -264,6 +248,11 @@ class SupabaseAccountStore:
             .execute()
         )
         return result.data or []
+
+    def revoke_all_invites(self, *, workspace_id):
+        self.client.table("workspace_invite").update({"revoked_at": _now()}).eq(
+            "workspace_id", workspace_id
+        ).is_("revoked_at", "null").execute()
 
     def revoke_invite(self, *, invite_id, workspace_id):
         result = (

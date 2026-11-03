@@ -61,7 +61,7 @@ def _signup(client, email="alice@example.com", **extra):
 
 def _verified_user(client, mailer, email="alice@example.com"):
     _signup(client, email=email)
-    client.post("/auth/verify", json={"token": mailer.token()})
+    client.post("/auth/verify", json={"token": mailer.token(), "password": PASSWORD})
 
 
 def _login(http, email="alice@example.com", password=PASSWORD, **extra):
@@ -93,7 +93,7 @@ def test_signup_never_returns_the_password_hash(client):
 def test_signup_with_existing_email_returns_the_same_response(client, env):
     _, mailer, _ = env
     first = _signup(client)
-    _ = client.post("/auth/verify", json={"token": mailer.token()})
+    _ = client.post("/auth/verify", json={"token": mailer.token(), "password": PASSWORD})
 
     second = _signup(client)
 
@@ -117,34 +117,70 @@ def test_an_attacker_who_signed_up_first_cannot_keep_access_after_the_owner_veri
         json={"full_name": "Alice", "email": "alice@example.com", "password": owner_password},
     )
 
-    # The owner clicks the link from their own signup, the only one they expect.
-    client.post("/auth/verify", json={"token": mailer.token()})
+    client.post("/auth/verify", json={"token": mailer.token(), "password": owner_password})
 
     assert _login(client, password=attacker_password).status_code == 401
     assert _login(client, password=owner_password).status_code == 200
     assert store.find_user_by_email(email="alice@example.com")["full_name"] == "Alice"
 
 
-def test_a_later_signup_cannot_replace_the_password_of_a_link_already_mailed(client, env):
-    _, mailer, _ = env
+def test_a_link_requested_by_an_attacker_cannot_set_the_attackers_password(client, env):
+    store, mailer, _ = env
     owner_password = "the real owners password"
+    attacker_password = "the attackers password"
     client.post(
         "/auth/signup",
         json={"full_name": "Alice", "email": "alice@example.com", "password": owner_password},
     )
     owners_link = mailer.token()
+    # While the owner's email is on its way, an attacker asks for another link with their own
+    # password. The owner, reasonably, clicks the newest email.
     client.post(
-        "/auth/signup",
-        json={"full_name": "Mallory", "email": "alice@example.com", "password": "attackers password"},
+        "/auth/resend-verification",
+        json={"email": "alice@example.com", "password": attacker_password},
+    )
+    attackers_link = mailer.token()
+
+    response = client.post(
+        "/auth/verify", json={"token": attackers_link, "password": owner_password}
     )
 
-    client.post("/auth/verify", json={"token": owners_link})
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "password_mismatch"
+    assert store.find_user_by_email(email="alice@example.com")["email_verified_at"] is None
 
+    # The owner's own link still works, and only ever with the owner's password.
+    assert client.post(
+        "/auth/verify", json={"token": owners_link, "password": owner_password}
+    ).status_code == 200
+    assert _login(client, password=attacker_password).status_code == 401
     assert _login(client, password=owner_password).status_code == 200
-    assert _login(client, password="attackers password").status_code == 401
 
 
-def test_a_link_from_another_signup_cannot_change_the_password_once_verified(client, env):
+def test_a_wrong_password_does_not_use_up_the_link(client, env):
+    _, mailer, _ = env
+    _signup(client)
+    token = mailer.token()
+
+    wrong = client.post("/auth/verify", json={"token": token, "password": "not the right one"})
+    right = client.post("/auth/verify", json={"token": token, "password": PASSWORD})
+
+    assert wrong.status_code == 401
+    assert right.status_code == 200
+
+
+def test_opening_a_link_without_a_password_verifies_nothing(client, env):
+    store, mailer, _ = env
+    _signup(client)
+
+    # What a mail scanner following links amounts to.
+    response = client.post("/auth/verify", json={"token": mailer.token()})
+
+    assert response.status_code == 422
+    assert store.find_user_by_email(email="alice@example.com")["email_verified_at"] is None
+
+
+def test_a_link_cannot_change_the_password_once_verified(client, env):
     _, mailer, _ = env
     owner_password = "the real owners password"
     client.post(
@@ -157,12 +193,15 @@ def test_a_link_from_another_signup_cannot_change_the_password_once_verified(cli
         json={"full_name": "Mallory", "email": "alice@example.com", "password": "attackers password"},
     )
     attackers_link = mailer.token()
-    client.post("/auth/verify", json={"token": owners_link})
+    client.post("/auth/verify", json={"token": owners_link, "password": owner_password})
 
-    response = client.post("/auth/verify", json={"token": attackers_link})
+    response = client.post(
+        "/auth/verify", json={"token": attackers_link, "password": "attackers password"}
+    )
 
     assert response.json()["already_verified"] is True
     assert _login(client, password=owner_password).status_code == 200
+    assert _login(client, password="attackers password").status_code == 401
 
 
 def test_pending_password_is_stored_hashed(client, env):
@@ -249,6 +288,38 @@ def test_a_refresh_that_loses_a_race_with_a_password_reset_does_not_survive_it(c
     assert not any(row["revoked_at"] is None for row in store.refresh_tokens.values())
 
 
+def test_a_session_from_before_a_reset_is_refused_even_if_read_just_before_it(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    token = _login(client, client="sdk").json()["refresh_token"]
+    real_find = store.find_refresh_token
+
+    def reset_lands_right_after_the_read(**kwargs):
+        # This refresh holds a copy showing the token as live. The reset happens now.
+        row = real_find(**kwargs)
+        store.revoke_all_refresh_tokens(user_id=row["user_id"])
+        return row
+
+    store.find_refresh_token = reset_lands_right_after_the_read
+
+    response = client.post("/auth/refresh", json={"refresh_token": token, "client": "sdk"})
+
+    store.find_refresh_token = real_find
+    assert response.status_code == 401
+    assert not any(row["revoked_at"] is None for row in store.refresh_tokens.values())
+
+
+def test_a_login_after_a_reset_can_still_refresh(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    user = store.find_user_by_email(email="alice@example.com")
+    store.revoke_all_refresh_tokens(user_id=user["id"])
+
+    token = _login(client, client="sdk").json()["refresh_token"]
+
+    assert client.post("/auth/refresh", json={"refresh_token": token}).status_code == 200
+
+
 def test_forgot_password_mail_failure_gives_the_same_response(client, env):
     _, mailer, _ = env
     _verified_user(client, mailer)
@@ -289,7 +360,7 @@ def test_resend_binds_the_new_link_to_the_password_it_was_given(client, env):
     client.post(
         "/auth/resend-verification", json={"email": "alice@example.com", "password": owner_password}
     )
-    client.post("/auth/verify", json={"token": mailer.token()})
+    client.post("/auth/verify", json={"token": mailer.token(), "password": owner_password})
 
     assert _login(client, password=owner_password).status_code == 200
     assert _login(client, password="attackers password").status_code == 401
@@ -343,7 +414,7 @@ def test_email_case_is_one_account(client, env):
 
     _signup(client, email="Alice@Example.COM")
     _signup(client, email="alice@example.com")
-    client.post("/auth/verify", json={"token": mailer.token()})
+    client.post("/auth/verify", json={"token": mailer.token(), "password": PASSWORD})
 
     assert len(store.users) == 1
     assert _login(client, email="ALICE@EXAMPLE.COM").status_code == 200
@@ -448,8 +519,8 @@ def test_verify_is_single_use(client, env):
     _signup(client)
     token = mailer.token()
 
-    first = client.post("/auth/verify", json={"token": token})
-    second = client.post("/auth/verify", json={"token": token})
+    first = client.post("/auth/verify", json={"token": token, "password": PASSWORD})
+    second = client.post("/auth/verify", json={"token": token, "password": PASSWORD})
 
     assert first.status_code == 200
     assert first.json()["already_verified"] is False
@@ -464,7 +535,7 @@ def test_verify_expired_token_rejected(client, env):
     for row in store.email_tokens.values():
         row["expires_at"] = _hours_ago(1)
 
-    response = client.post("/auth/verify", json={"token": token})
+    response = client.post("/auth/verify", json={"token": token, "password": PASSWORD})
 
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "token_expired"
@@ -472,7 +543,7 @@ def test_verify_expired_token_rejected(client, env):
 
 
 def test_verify_unknown_token_rejected(client):
-    response = client.post("/auth/verify", json={"token": "made-up"})
+    response = client.post("/auth/verify", json={"token": "made-up", "password": PASSWORD})
 
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "invalid_token"
@@ -492,7 +563,7 @@ def test_a_reset_token_cannot_verify_an_email(client, env):
     _verified_user(client, mailer)
     client.post("/auth/forgot-password", json={"email": "alice@example.com"})
 
-    response = client.post("/auth/verify", json={"token": mailer.token()})
+    response = client.post("/auth/verify", json={"token": mailer.token(), "password": PASSWORD})
 
     assert response.status_code == 400
 
@@ -770,6 +841,33 @@ def test_limiter_is_per_key_and_forgets_after_the_window():
     assert limiter.hit("other", limit=1, window=60) is True
     now[0] = 61.0
     assert limiter.hit("k", limit=1, window=60) is True
+
+
+def test_a_slot_is_reserved_before_the_slow_password_check():
+    limiter = SlidingWindowLimiter()
+    limits = [("a", 1), ("b", 5)]
+
+    assert limiter.reserve(limits, window=60) is True
+    # A second request arriving while the first is still hashing can't get a slot too.
+    assert limiter.reserve(limits, window=60) is False
+
+
+def test_a_rejected_reservation_counts_against_nothing():
+    limiter = SlidingWindowLimiter()
+    limiter.reserve([("full", 1)], window=60)
+
+    assert limiter.reserve([("other", 1), ("full", 1)], window=60) is False
+    assert limiter.reserve([("other", 1)], window=60) is True
+
+
+def test_releasing_a_reservation_gives_the_slot_back():
+    limiter = SlidingWindowLimiter()
+    limits = [("a", 1)]
+    limiter.reserve(limits, window=60)
+
+    limiter.release(limits)
+
+    assert limiter.reserve(limits, window=60) is True
 
 
 def test_get_me_requires_a_token(client):

@@ -54,8 +54,9 @@ class SignupBody(BaseModel):
     next: str | None = None
 
 
-class TokenBody(BaseModel):
+class VerifyBody(BaseModel):
     token: str
+    password: LoginPassword
 
 
 class EmailBody(BaseModel):
@@ -162,12 +163,13 @@ def _send(mailer, *, to, subject, body):
 
 
 def _send_verification(accounts, mailer, *, user, password_hash, full_name, next_path):
-    """The link carries the credentials of the signup that asked for it.
+    """The link carries the credentials of the signup that asked for it, and only works for
+    someone who can present that password.
 
     Anyone can sign up with someone else's address, and nothing about them is proven until the
-    link is clicked. If the account just kept the first password it was given, an attacker could
-    register a victim's email in advance and still hold the password after the victim verified.
-    Tying each link to its own signup means whoever verifies gets the password they chose.
+    link is used. Applying a password on the click alone would let an attacker choose the
+    password on a link the victim then opens. Needing both means an attacker has the password
+    but never the link, and the victim has the link but not the attacker's password.
     """
     raw, token_hash = security.new_opaque_token()
     accounts.save_email_token(
@@ -276,7 +278,7 @@ def signup(
 
 @router.post("/auth/verify")
 def verify(
-    body: TokenBody,
+    body: VerifyBody,
     request: Request,
     accounts=Depends(get_account_store),
     limiter=Depends(get_rate_limiter),
@@ -293,6 +295,14 @@ def verify(
         return {"already_verified": True}
     if _is_past(token["expires_at"]):
         raise _error(400, "token_expired", "This verification link has expired.")
+    pending = token.get("pending_password_hash")
+    if not pending or not security.verify_password(body.password, pending):
+        raise _error(
+            401,
+            "password_mismatch",
+            "That isn't the password chosen for this link. Enter the one you signed up with, or "
+            "use the email from your most recent signup.",
+        )
     if not accounts.consume_email_token(token_id=token["id"]):
         return {"already_verified": True}
 
@@ -329,7 +339,7 @@ def resend_verification(
     mailer=Depends(get_mailer),
     limiter=Depends(get_rate_limiter),
 ):
-    """Asks for a password because a new link needs one to carry, for the same reason signup's
+    """Takes a password because the new link needs one to require, for the same reason signup's
     does. The work happens after responding, so neither the time taken nor a failed send
     reveals whether this email has an account."""
     _limit(request, limiter, "resend", body.email)
@@ -347,8 +357,9 @@ def login(
     limiter=Depends(get_rate_limiter),
 ):
     limits = _login_limits(request, body.email)
-    # Checked before the password, so a correct guess can't get through once the limit is hit.
-    if any(limiter.blocked(key, limit=limit, window=RATE_WINDOW_SECONDS) for key, limit in limits):
+    # Reserved before the password check, which is slow enough that parallel requests would
+    # otherwise all get through while none had been counted yet. Handed back on success.
+    if not limiter.reserve(limits, window=RATE_WINDOW_SECONDS):
         raise _error(429, "rate_limited", "Too many attempts. Please wait a few minutes.")
 
     user = accounts.find_user_by_email(email=body.email)
@@ -358,9 +369,8 @@ def login(
     else:
         valid = security.verify_password(body.password, user["password_hash"])
     if not valid:
-        for key, _limit_value in limits:
-            limiter.record(key)
         raise _error(401, "invalid_credentials", "Wrong email or password.")
+    limiter.release(limits)
     # Only after the password checked out, so this can't be used to probe who has signed up.
     if not user.get("email_verified_at"):
         raise _error(403, "email_not_verified", "Verify your email before logging in.")
@@ -389,6 +399,11 @@ def refresh(
         raise expired
     user = accounts.find_user(user_id=token["user_id"])
     if user is None:
+        raise expired
+    # Compared against the stamp rather than relying on revoked_at, because the copy of the
+    # token read above may predate a reset that has since landed.
+    ended_at = user.get("sessions_revoked_at")
+    if ended_at and datetime.fromisoformat(token["created_at"]) <= datetime.fromisoformat(ended_at):
         raise expired
 
     if token["revoked_at"] is not None:

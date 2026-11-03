@@ -16,7 +16,6 @@ class FakeAccountStore:
         self.workspaces = {}
         self.members = {}
         self.invites = {}
-        self.removals = {}
 
     def create_user(self, *, email, full_name, password_hash):
         email = email.lower()
@@ -99,6 +98,7 @@ class FakeAccountStore:
             "token_hash": token_hash,
             "expires_at": expires_at,
             "revoked_at": None,
+            "created_at": _now(),
         }
 
     def find_refresh_token(self, *, token_hash):
@@ -124,7 +124,7 @@ class FakeAccountStore:
                 row["revoked_at"] = _now()
 
     def revoke_all_refresh_tokens(self, *, user_id):
-        self.users[user_id]["sessions_revoked_at"] = _now() + uuid.uuid4().hex
+        self.users[user_id]["sessions_revoked_at"] = _now()
         for row in self.refresh_tokens.values():
             if row["user_id"] == user_id and row["revoked_at"] is None:
                 row["revoked_at"] = _now()
@@ -172,12 +172,6 @@ class FakeAccountStore:
     def remove_member(self, *, workspace_id, user_id):
         self.members.pop((workspace_id, user_id), None)
 
-    def record_removal(self, *, workspace_id, user_id):
-        self.removals[(workspace_id, user_id)] = _now()
-
-    def find_removal(self, *, workspace_id, user_id):
-        return self.removals.get((workspace_id, user_id))
-
     def list_members(self, *, workspace_id):
         return [
             {
@@ -216,6 +210,11 @@ class FakeAccountStore:
             for row in self.invites.values()
             if row["workspace_id"] == workspace_id
         ]
+
+    def revoke_all_invites(self, *, workspace_id):
+        for row in self.invites.values():
+            if row["workspace_id"] == workspace_id and row["revoked_at"] is None:
+                row["revoked_at"] = _now()
 
     def revoke_invite(self, *, invite_id, workspace_id):
         row = self.invites.get(invite_id)

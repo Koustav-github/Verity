@@ -36,21 +36,30 @@ class SlidingWindowLimiter:
             hits.append(now)
             return True
 
-    def blocked(self, key, *, limit, window):
-        """Whether this key is at its limit, without counting this check as an attempt."""
+    def reserve(self, limits, *, window):
+        """Take a slot under every (key, limit), or none of them if any is full. One locked step,
+        so two requests can't both see room for the last slot."""
         now = self._clock()
         with self._lock:
             self._longest_window = max(self._longest_window, window)
-            hits = self._hits.get(key)
-            if hits is None:
-                return False
-            while hits and hits[0] <= now - window:
-                hits.popleft()
-            return len(hits) >= limit
+            if now - self._last_sweep > self._SWEEP_EVERY_SECONDS:
+                self._sweep(now)
+            for key, limit in limits:
+                hits = self._hits[key]
+                while hits and hits[0] <= now - window:
+                    hits.popleft()
+                if len(hits) >= limit:
+                    return False
+            for key, _limit in limits:
+                self._hits[key].append(now)
+            return True
 
-    def record(self, key):
+    def release(self, limits):
+        """Give back slots taken by reserve, for an attempt that turned out not to count."""
         with self._lock:
-            self._hits[key].append(self._clock())
+            for key, _limit in limits:
+                if self._hits[key]:
+                    self._hits[key].pop()
 
     def _sweep(self, now):
         cutoff = now - self._longest_window

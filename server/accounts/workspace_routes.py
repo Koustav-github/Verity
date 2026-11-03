@@ -103,12 +103,14 @@ def remove_member(
             409,
             detail={"code": "owner_cannot_leave", "message": "The owner can't leave a workspace."},
         )
+    # Links are reusable and tied to nobody, so a removed person could rejoin through one, from
+    # another account if need be. Ended before the membership, so there's no gap in between. The
+    # owner makes a new link for anyone still waiting. Leaving by choice costs nobody anything.
+    removed_by_owner = user_id != access.user["id"]
+    if removed_by_owner:
+        accounts.revoke_all_invites(workspace_id=workspace["id"])
     accounts.remove_member(workspace_id=workspace["id"], user_id=user_id)
-    # Links are reusable, so without this, removing someone would last only until they opened
-    # the link again. Someone leaving by choice isn't recorded: nobody wanted them gone.
-    if user_id != access.user["id"]:
-        accounts.record_removal(workspace_id=workspace["id"], user_id=user_id)
-    return {"status": "removed"}
+    return {"status": "removed", "invites_revoked": removed_by_owner}
 
 
 @router.post("/workspaces/{slug}/invites", status_code=201)
@@ -167,12 +169,14 @@ def accept_invite(
     accounts=Depends(get_account_store),
 ):
     invite = _usable_invite(accounts, token)
-    # A link created after the removal is the owner deciding to let this person back in.
-    removed_at = accounts.find_removal(workspace_id=invite["workspace_id"], user_id=user["id"])
-    if removed_at and datetime.fromisoformat(invite["created_at"]) <= datetime.fromisoformat(
-        removed_at
-    ):
-        raise _invite_gone()
-    accounts.add_member(workspace_id=invite["workspace_id"], user_id=user["id"], role="member")
+    workspace_id = invite["workspace_id"]
+    if accounts.find_membership(workspace_id=workspace_id, user_id=user["id"]) is None:
+        accounts.add_member(workspace_id=workspace_id, user_id=user["id"], role="member")
+        # These writes share no transaction, so a removal could have ended this link just after
+        # it was read. Checked again now that this person's row exists.
+        latest = accounts.find_invite_by_hash(token_hash=invite["token_hash"])
+        if latest.get("revoked_at"):
+            accounts.remove_member(workspace_id=workspace_id, user_id=user["id"])
+            raise _invite_gone()
     workspace = accounts.find_workspace(workspace_id=invite["workspace_id"])
     return {"slug": workspace["slug"]}

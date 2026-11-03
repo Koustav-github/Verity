@@ -414,17 +414,82 @@ def test_someone_who_left_by_choice_can_come_back_through_the_same_link(world):
     assert response.status_code == 200
 
 
-def test_removal_of_one_person_does_not_affect_anyone_else_on_the_link(world):
+def test_removing_someone_ends_every_existing_link(world):
+    # Otherwise they could rejoin from a new account. Nothing about a reusable link ties it to
+    # a person, so the link itself has to go.
     alice = world.user("alice")
     slug = world.workspace(alice)["slug"]
-    bob, carol = world.user("bob"), world.user("carol")
+    bob = _member(world, alice, slug)
+    other_link = world.invite(alice, slug)["token"]
+
+    response = world.http.delete(
+        f"/workspaces/{slug}/members/{bob}", headers=world.as_user(alice)
+    )
+
+    assert response.json()["invites_revoked"] is True
+    assert world.http.get(f"/invites/{other_link}").status_code == 410
+    new_account = world.user("bobs-other-account")
+    assert world.http.post(
+        f"/invites/{other_link}/accept", headers=world.as_user(new_account)
+    ).status_code == 410
+
+
+def test_leaving_by_choice_does_not_end_anyones_links(world):
+    alice = world.user("alice")
+    slug = world.workspace(alice)["slug"]
+    bob = _member(world, alice, slug)
+    link = world.invite(alice, slug)["token"]
+
+    response = world.http.delete(f"/workspaces/{slug}/members/{bob}", headers=world.as_user(bob))
+
+    assert response.json()["invites_revoked"] is False
+    assert world.http.get(f"/invites/{link}").status_code == 200
+
+
+def test_accepting_while_being_removed_does_not_leave_the_person_in(world):
+    alice = world.user("alice")
+    workspace = world.workspace(alice)
+    slug = workspace["slug"]
+    bob = world.user("bob")
     token = world.invite(alice, slug)["token"]
-    world.http.post(f"/invites/{token}/accept", headers=world.as_user(bob))
-    world.http.delete(f"/workspaces/{slug}/members/{bob}", headers=world.as_user(alice))
+    real_add = world.store.add_member
 
-    response = world.http.post(f"/invites/{token}/accept", headers=world.as_user(carol))
+    def removal_lands_during_the_accept(**kwargs):
+        # The accept already read the link as valid. The owner's removal lands now.
+        world.store.revoke_all_invites(workspace_id=workspace["id"])
+        real_add(**kwargs)
 
-    assert response.status_code == 200
+    world.store.add_member = removal_lands_during_the_accept
+
+    response = world.http.post(f"/invites/{token}/accept", headers=world.as_user(bob))
+
+    world.store.add_member = real_add
+    assert response.status_code == 410
+    assert world.store.find_membership(workspace_id=workspace["id"], user_id=bob) is None
+
+
+def test_a_race_recheck_never_removes_someone_who_was_already_in(world):
+    alice = world.user("alice")
+    workspace = world.workspace(alice)
+    token = world.invite(alice, workspace["slug"])["token"]
+    real_find = world.store.find_invite_by_hash
+    calls = []
+
+    def revoked_after_first_read(**kwargs):
+        row = real_find(**kwargs)
+        calls.append(1)
+        if len(calls) > 1:
+            row = {**row, "revoked_at": "2026-01-01T00:00:00+00:00"}
+        return row
+
+    world.store.find_invite_by_hash = revoked_after_first_read
+
+    world.http.post(f"/invites/{token}/accept", headers=world.as_user(alice))
+
+    world.store.find_invite_by_hash = real_find
+    assert world.store.find_membership(
+        workspace_id=workspace["id"], user_id=alice
+    )["role"] == "owner"
 
 
 def test_deploy_entitlement_follows_the_flag():
