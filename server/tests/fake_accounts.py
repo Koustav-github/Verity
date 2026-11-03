@@ -89,6 +89,12 @@ class FakeAccountStore:
                 return dict(row)
         return None
 
+    def family_has_live_token(self, *, family_id):
+        return any(
+            row["family_id"] == family_id and row["revoked_at"] is None
+            for row in self.refresh_tokens.values()
+        )
+
     def revoke_refresh_token(self, *, token_id):
         row = self.refresh_tokens[token_id]
         if row["revoked_at"] is None:

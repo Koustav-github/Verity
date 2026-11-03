@@ -1,0 +1,589 @@
+import re
+from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from fastapi.testclient import TestClient
+
+from accounts import security
+from accounts.deps import get_account_store, get_mailer, get_rate_limiter
+from accounts.ratelimit import SlidingWindowLimiter
+from accounts.routes import safe_next
+from fake_accounts import FakeAccountStore
+from main import app
+
+PASSWORD = "correct horse battery"
+
+
+class RecordingMailer:
+    def __init__(self):
+        self.sent = []
+        self.error = None
+
+    def __call__(self, *, to, subject, body):
+        if self.error:
+            raise self.error
+        self.sent.append({"to": to, "subject": subject, "body": body})
+
+    def link_in(self, index=-1):
+        return re.search(r"https?://\S+", self.sent[index]["body"]).group(0)
+
+    def token(self, index=-1):
+        return parse_qs(urlsplit(self.link_in(index)).query)["token"][0]
+
+
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setenv("VERITY_JWT_SECRET", "s" * 40)
+    monkeypatch.setenv("VERITY_WEB_URL", "https://app.example.com")
+    monkeypatch.setenv("VERITY_COOKIE_SECURE", "false")
+    store = FakeAccountStore()
+    mailer = RecordingMailer()
+    limiter = SlidingWindowLimiter()
+    app.dependency_overrides[get_account_store] = lambda: store
+    app.dependency_overrides[get_mailer] = lambda: mailer
+    app.dependency_overrides[get_rate_limiter] = lambda: limiter
+    yield store, mailer, limiter
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def client(env):
+    return TestClient(app)
+
+
+def _signup(client, email="alice@example.com", **extra):
+    return client.post(
+        "/auth/signup",
+        json={"full_name": "Alice", "email": email, "password": PASSWORD, **extra},
+    )
+
+
+def _verified_user(client, mailer, email="alice@example.com"):
+    _signup(client, email=email)
+    client.post("/auth/verify", json={"token": mailer.token()})
+
+
+def _login(http, email="alice@example.com", password=PASSWORD, **extra):
+    return http.post("/auth/login", json={"email": email, "password": password, **extra})
+
+
+def _hours_ago(hours):
+    return (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+
+
+def test_signup_creates_a_user_and_mails_a_verification_link(client, env):
+    store, mailer, _ = env
+
+    response = _signup(client)
+
+    assert response.status_code == 202
+    user = store.find_user_by_email(email="alice@example.com")
+    assert user["full_name"] == "Alice"
+    assert user["email_verified_at"] is None
+    assert user["password_hash"].startswith("$argon2id$")
+    assert mailer.sent[0]["to"] == "alice@example.com"
+    assert mailer.link_in().startswith("https://app.example.com/verify?token=")
+
+
+def test_signup_never_returns_the_password_hash(client):
+    assert "password" not in _signup(client).text
+
+
+def test_signup_with_existing_email_returns_the_same_response(client, env):
+    _, mailer, _ = env
+    first = _signup(client)
+    _ = client.post("/auth/verify", json={"token": mailer.token()})
+
+    second = _signup(client)
+
+    assert second.status_code == first.status_code
+    assert second.json() == first.json()
+    # The real owner hears about it; the password isn't changed.
+    assert mailer.sent[-1]["to"] == "alice@example.com"
+    assert _login(client).status_code == 200
+
+
+def test_signing_up_again_before_verifying_sends_another_link_without_changing_the_password(
+    client, env
+):
+    store, mailer, _ = env
+    _signup(client)
+    original = store.find_user_by_email(email="alice@example.com")["password_hash"]
+
+    client.post(
+        "/auth/signup",
+        json={"full_name": "Mallory", "email": "alice@example.com", "password": "another password"},
+    )
+
+    user = store.find_user_by_email(email="alice@example.com")
+    assert user["password_hash"] == original
+    assert user["full_name"] == "Alice"
+    assert len(mailer.sent) == 2
+
+
+def test_email_case_is_one_account(client, env):
+    store, mailer, _ = env
+
+    _signup(client, email="Alice@Example.COM")
+    _signup(client, email="alice@example.com")
+    client.post("/auth/verify", json={"token": mailer.token()})
+
+    assert len(store.users) == 1
+    assert _login(client, email="ALICE@EXAMPLE.COM").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"full_name": "A", "email": "a@example.com", "password": "short"},
+        {"full_name": "A", "email": "a@example.com", "password": "x" * 129},
+        {"full_name": "A", "email": "not-an-email", "password": PASSWORD},
+        {"full_name": "   ", "email": "a@example.com", "password": PASSWORD},
+    ],
+)
+def test_signup_validates_its_input(client, body):
+    assert client.post("/auth/signup", json=body).status_code == 422
+
+
+def test_signup_reports_a_mail_failure_instead_of_claiming_the_email_was_sent(client, env):
+    _, mailer, _ = env
+    mailer.error = RuntimeError("SES rejected it")
+
+    response = _signup(client)
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "email_failed"
+    # The account exists, so trying again resends instead of failing as a duplicate.
+    mailer.error = None
+    assert _signup(client).status_code == 202
+
+
+def test_login_before_verifying_is_refused_with_a_code(client):
+    _signup(client)
+
+    response = _login(client)
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "email_not_verified"
+
+
+def test_wrong_password_and_unknown_email_give_an_identical_response(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+
+    wrong_password = _login(client, password="not the right one")
+    unknown_email = _login(client, email="nobody@example.com")
+
+    assert wrong_password.status_code == 401
+    assert wrong_password.json() == unknown_email.json()
+    assert wrong_password.json()["detail"]["code"] == "invalid_credentials"
+
+
+def test_an_unverified_account_with_the_wrong_password_reveals_nothing(client):
+    _signup(client)
+
+    assert _login(client, password="not the right one").status_code == 401
+
+
+def test_login_issues_a_working_access_token_and_an_http_only_cookie(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+
+    response = _login(client)
+
+    body = response.json()
+    assert body["token_type"] == "bearer"
+    assert body["expires_in"] == 900
+    assert "refresh_token" not in body
+    assert "password_hash" not in body["user"]
+    cookie = response.headers["set-cookie"]
+    assert "verity_refresh=" in cookie
+    assert "HttpOnly" in cookie
+    assert "SameSite=lax" in cookie
+    assert "Path=/auth" in cookie
+
+    me = client.get("/me", headers={"Authorization": f"Bearer {body['access_token']}"})
+    assert me.status_code == 200
+    assert me.json()["user"]["email"] == "alice@example.com"
+    assert me.json()["workspaces"] == []
+
+
+def test_sdk_login_returns_the_refresh_token_in_the_body_and_sets_no_cookie(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+
+    response = _login(client, client="sdk")
+
+    assert response.json()["refresh_token"]
+    assert "set-cookie" not in response.headers
+
+
+def test_cookie_is_secure_unless_explicitly_disabled(client, env, monkeypatch):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    monkeypatch.delenv("VERITY_COOKIE_SECURE")
+
+    assert "Secure" in _login(client).headers["set-cookie"]
+
+
+def test_verify_is_single_use(client, env):
+    _, mailer, _ = env
+    _signup(client)
+    token = mailer.token()
+
+    first = client.post("/auth/verify", json={"token": token})
+    second = client.post("/auth/verify", json={"token": token})
+
+    assert first.status_code == 200
+    assert first.json()["already_verified"] is False
+    assert second.status_code == 200
+    assert second.json()["already_verified"] is True
+
+
+def test_verify_expired_token_rejected(client, env):
+    store, mailer, _ = env
+    _signup(client)
+    token = mailer.token()
+    for row in store.email_tokens.values():
+        row["expires_at"] = _hours_ago(1)
+
+    response = client.post("/auth/verify", json={"token": token})
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "token_expired"
+    assert _login(client).status_code == 403
+
+
+def test_verify_unknown_token_rejected(client):
+    response = client.post("/auth/verify", json={"token": "made-up"})
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "invalid_token"
+
+
+def test_verification_link_lasts_a_day(client, env):
+    store, _, _ = env
+    _signup(client)
+
+    row = next(iter(store.email_tokens.values()))
+    remaining = datetime.fromisoformat(row["expires_at"]) - datetime.now(timezone.utc)
+    assert timedelta(hours=23, minutes=59) < remaining <= timedelta(hours=24)
+
+
+def test_a_reset_token_cannot_verify_an_email(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+
+    response = client.post("/auth/verify", json={"token": mailer.token()})
+
+    assert response.status_code == 400
+
+
+def test_resend_verification_responds_the_same_for_unknown_emails(client, env):
+    _, mailer, _ = env
+    _signup(client)
+    before = len(mailer.sent)
+
+    known = client.post("/auth/resend-verification", json={"email": "alice@example.com"})
+    unknown = client.post("/auth/resend-verification", json={"email": "nobody@example.com"})
+
+    assert known.status_code == unknown.status_code == 202
+    assert known.json() == unknown.json()
+    assert len(mailer.sent) == before + 1
+
+
+def test_refresh_rotates_and_the_new_token_works(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    first = _login(client, client="sdk").json()["refresh_token"]
+
+    refreshed = client.post("/auth/refresh", json={"refresh_token": first, "client": "sdk"})
+
+    assert refreshed.status_code == 200
+    second = refreshed.json()["refresh_token"]
+    assert second != first
+    assert client.post(
+        "/auth/refresh", json={"refresh_token": second, "client": "sdk"}
+    ).status_code == 200
+
+
+def test_refresh_works_from_the_cookie_alone(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    _login(client)
+
+    response = client.post("/auth/refresh")
+
+    assert response.status_code == 200
+    assert response.json()["access_token"]
+    assert "verity_refresh=" in response.headers["set-cookie"]
+
+
+def test_refresh_without_any_token_is_rejected(client):
+    assert client.post("/auth/refresh").status_code == 401
+
+
+def test_expired_refresh_token_rejected(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    token = _login(client, client="sdk").json()["refresh_token"]
+    for row in store.refresh_tokens.values():
+        row["expires_at"] = _hours_ago(1)
+
+    assert client.post("/auth/refresh", json={"refresh_token": token}).status_code == 401
+
+
+def test_refresh_token_lasts_thirty_days(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    _login(client, client="sdk")
+
+    row = next(iter(store.refresh_tokens.values()))
+    remaining = datetime.fromisoformat(row["expires_at"]) - datetime.now(timezone.utc)
+    assert timedelta(days=29, hours=23) < remaining <= timedelta(days=30)
+
+
+def test_reused_refresh_token_revokes_family(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    first = _login(client, client="sdk").json()["refresh_token"]
+    second = client.post(
+        "/auth/refresh", json={"refresh_token": first, "client": "sdk"}
+    ).json()["refresh_token"]
+    # Past the race grace: this is a stolen or replayed token, not two tabs.
+    stale = _hours_ago(1)
+    for row in store.refresh_tokens.values():
+        if row["revoked_at"]:
+            row["revoked_at"] = stale
+
+    replay = client.post("/auth/refresh", json={"refresh_token": first})
+
+    assert replay.status_code == 401
+    assert client.post("/auth/refresh", json={"refresh_token": second}).status_code == 401
+
+
+def test_concurrent_refresh_within_grace_does_not_revoke(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    first = _login(client, client="sdk").json()["refresh_token"]
+    tab_one = client.post("/auth/refresh", json={"refresh_token": first, "client": "sdk"})
+
+    # A second tab sent the same token a moment later.
+    tab_two = client.post("/auth/refresh", json={"refresh_token": first, "client": "sdk"})
+
+    assert tab_two.status_code == 200
+    assert client.post(
+        "/auth/refresh", json={"refresh_token": tab_one.json()["refresh_token"]}
+    ).status_code == 200
+
+
+def test_grace_does_not_bring_back_a_session_after_logout(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    token = _login(client, client="sdk").json()["refresh_token"]
+
+    client.post("/auth/logout", json={"refresh_token": token})
+
+    assert client.post("/auth/refresh", json={"refresh_token": token}).status_code == 401
+
+
+def test_logout_revokes_and_clears_the_cookie(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    _login(client)
+
+    response = client.post("/auth/logout")
+
+    assert response.status_code == 200
+    assert 'verity_refresh=""' in response.headers["set-cookie"]
+    assert client.post("/auth/refresh").status_code == 401
+
+
+def test_forgot_password_response_is_identical_for_unknown_emails(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    before = len(mailer.sent)
+
+    known = client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+    unknown = client.post("/auth/forgot-password", json={"email": "nobody@example.com"})
+
+    assert known.status_code == unknown.status_code == 202
+    assert known.json() == unknown.json()
+    assert len(mailer.sent) == before + 1
+    assert mailer.link_in().startswith("https://app.example.com/reset-password?token=")
+
+
+def test_reset_link_lasts_an_hour(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+
+    row = [r for r in store.email_tokens.values() if r["purpose"] == "reset"][0]
+    remaining = datetime.fromisoformat(row["expires_at"]) - datetime.now(timezone.utc)
+    assert timedelta(minutes=59) < remaining <= timedelta(hours=1)
+
+
+def test_reset_sets_the_password_is_single_use_and_revokes_sessions(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    session = _login(client, client="sdk").json()["refresh_token"]
+    client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+    token = mailer.token()
+    new_password = "a brand new password"
+
+    first = client.post("/auth/reset-password", json={"token": token, "password": new_password})
+    second = client.post(
+        "/auth/reset-password", json={"token": token, "password": "yet another password"}
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 400
+    assert _login(client).status_code == 401
+    assert _login(client, password=new_password).status_code == 200
+    assert client.post("/auth/refresh", json={"refresh_token": session}).status_code == 401
+
+
+def test_reset_rejects_a_short_password(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+
+    response = client.post(
+        "/auth/reset-password", json={"token": mailer.token(), "password": "short"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_reset_expired_token_rejected(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+    token = mailer.token()
+    for row in store.email_tokens.values():
+        if row["purpose"] == "reset":
+            row["expires_at"] = _hours_ago(1)
+
+    response = client.post(
+        "/auth/reset-password", json={"token": token, "password": "a brand new password"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "token_expired"
+
+
+def test_verify_email_token_cannot_reset_a_password(client, env):
+    _, mailer, _ = env
+    _signup(client)
+
+    response = client.post(
+        "/auth/reset-password", json={"token": mailer.token(), "password": "a brand new password"}
+    )
+
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "//evil.com",
+        "https://evil.com",
+        "\\\\evil.com",
+        "/\\evil.com",
+        "/\t/evil.com",
+        "evil.com",
+        "",
+        None,
+    ],
+)
+def test_next_parameter_rejects_off_site_targets(value):
+    assert safe_next(value) is None
+
+
+def test_next_parameter_accepts_a_path_on_this_site():
+    assert safe_next("/join/abc") == "/join/abc"
+
+
+def test_signup_carries_next_through_the_verification_link(client, env):
+    _, mailer, _ = env
+
+    _signup(client, next="/join/abc")
+
+    assert parse_qs(urlsplit(mailer.link_in()).query)["next"] == ["/join/abc"]
+
+
+def test_signup_drops_an_off_site_next(client, env):
+    _, mailer, _ = env
+
+    _signup(client, next="//evil.com")
+
+    assert "next" not in parse_qs(urlsplit(mailer.link_in()).query)
+
+
+def test_login_is_rate_limited_per_email(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+
+    codes = [_login(client, password="not the right one").status_code for _ in range(11)]
+
+    assert codes[:10] == [401] * 10
+    assert codes[10] == 429
+
+
+def test_rate_limit_on_one_email_does_not_lock_out_another(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    for _ in range(11):
+        _login(client, email="someone-else@example.com")
+
+    assert _login(client).status_code == 200
+
+
+def test_limiter_is_per_key_and_forgets_after_the_window():
+    now = [0.0]
+    limiter = SlidingWindowLimiter(clock=lambda: now[0])
+
+    assert limiter.hit("k", limit=1, window=60) is True
+    assert limiter.hit("k", limit=1, window=60) is False
+    assert limiter.hit("other", limit=1, window=60) is True
+    now[0] = 61.0
+    assert limiter.hit("k", limit=1, window=60) is True
+
+
+def test_get_me_requires_a_token(client):
+    assert client.get("/me").status_code == 401
+
+
+@pytest.mark.parametrize(
+    "header", ["", "Bearer", "Bearer not.a.token", "Basic abc", "bearer"]
+)
+def test_get_me_rejects_a_bad_authorization_header(client, header):
+    assert client.get("/me", headers={"Authorization": header}).status_code == 401
+
+
+def test_a_token_for_a_deleted_user_is_rejected(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    token = _login(client).json()["access_token"]
+    store.users.clear()
+
+    assert client.get("/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_server_refuses_to_start_without_secret(monkeypatch):
+    monkeypatch.delenv("VERITY_JWT_SECRET", raising=False)
+
+    with pytest.raises(RuntimeError, match="VERITY_JWT_SECRET"):
+        with TestClient(app):
+            pass
+
+
+def test_access_token_module_is_what_the_routes_use(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+
+    token = _login(client).json()["access_token"]
+
+    assert security.decode_access_token(token).startswith("usr_")

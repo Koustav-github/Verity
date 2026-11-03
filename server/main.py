@@ -2,6 +2,7 @@ import json
 import os
 import time
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +12,8 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Callable, Literal
 
+from accounts import security
+from accounts.routes import router as auth_router
 from orchestrator import build_artifact
 from storage.models.s3 import S3BlobStore
 from storage.models.supabase import SupabaseMetadataStore
@@ -20,16 +23,28 @@ import registry
 
 load_dotenv(Path(__file__).parent / ".env")
 
-app = FastAPI()
 
-# Dev-only, matching the local Next.js frontend in client/ — no auth exists yet (V1.5),
-# so this is scoped to known local origins rather than "*".
+@asynccontextmanager
+async def lifespan(_app):
+    security.require_jwt_secret()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+# Credentials are allowed because the refresh token travels as a cookie, which is exactly why
+# this has to stay a list of known sites and can never be "*".
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=os.environ.get(
+        "VERITY_WEB_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(","),
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(auth_router)
 
 # Relational storage at V1 (Schemas.md moves telemetry to the analytics store at V3), so
 # the read path caps what it pulls. `truncated` in the response says when this bit.

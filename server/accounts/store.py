@@ -100,6 +100,17 @@ class SupabaseAccountStore:
         )
         return result.data[0] if result.data else None
 
+    def family_has_live_token(self, *, family_id):
+        result = (
+            self.client.table("refresh_token")
+            .select("id")
+            .eq("family_id", family_id)
+            .is_("revoked_at", "null")
+            .limit(1)
+            .execute()
+        )
+        return bool(result.data)
+
     def revoke_refresh_token(self, *, token_id):
         self.client.table("refresh_token").update({"revoked_at": _now()}).eq(
             "id", token_id
