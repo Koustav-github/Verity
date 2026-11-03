@@ -25,7 +25,7 @@ def test_default_client_has_a_generous_timeout_for_slow_llm_backed_requests(monk
     upload(
         payload=b"bytes",
         sha256="abc",
-        user_id="u1",
+        workspace="u1",
         name="test-model",
         args={},
         endpoint="http://example.test",

@@ -15,7 +15,7 @@ def test_assemble_serializes_the_model_and_uploads_it():
 
     result = assemble(
         model,
-        user_id="u_1",
+        workspace="u_1",
         name="fraud-classifier",
         endpoint="http://verity-server.test",
         client=client,
@@ -40,7 +40,7 @@ def test_a_holdout_passed_to_assemble_travels_with_the_model():
 
     assemble(
         {"kind": "fake-model"},
-        user_id="u_1",
+        workspace="u_1",
         name="fraud-classifier",
         endpoint="http://verity-server.test",
         client=_mock_client(captured),
@@ -59,7 +59,7 @@ def test_a_prebuilt_fixture_can_be_passed_directly_for_kinds_without_a_shortcut(
 
     assemble(
         {"kind": "fake-model"},
-        user_id="u_1",
+        workspace="u_1",
         name="fraud-classifier",
         endpoint="http://verity-server.test",
         client=_mock_client(captured),
@@ -75,7 +75,7 @@ def test_supplying_only_half_of_a_holdout_is_rejected_before_anything_is_uploade
     try:
         assemble(
             {"kind": "fake-model"},
-            user_id="u_1",
+            workspace="u_1",
             name="fraud-classifier",
             endpoint="http://verity-server.test",
             client=_mock_client(captured),
@@ -94,7 +94,7 @@ def test_extra_keyword_arguments_are_still_forwarded_as_args():
 
     assemble(
         {"kind": "fake-model"},
-        user_id="u_1",
+        workspace="u_1",
         name="fraud-classifier",
         endpoint="http://verity-server.test",
         client=_mock_client(captured),
@@ -109,7 +109,7 @@ def test_assemble_forwards_alert_email_to_upload():
 
     assemble(
         {"kind": "fake-model"},
-        user_id="u_1",
+        workspace="u_1",
         name="fraud-classifier",
         endpoint="http://verity-server.test",
         client=_mock_client(captured),

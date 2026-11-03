@@ -8,7 +8,7 @@ from verity.transport import DEFAULT_TIMEOUT_SECONDS, upload
 
 def assemble(
     model,
-    user_id: str,
+    workspace: str,
     name: str,
     endpoint: str = "http://localhost:8000",
     client: httpx.Client | None = None,
@@ -21,8 +21,13 @@ def assemble(
 ) -> dict:
     """Upload a trained model for identification, evaluation, and monitoring.
 
+    `workspace` is the slug of a workspace you belong to; run `verity login` first.
+
     `name` identifies this model across uploads — re-uploading under the same name
     registers a new version of the same model; a new name starts a new one.
+
+    A version that passes is promoted, not deployed. Deploying is a separate step the
+    workspace owner takes from the website, so `deployment` in the result is None.
 
     Pass X_test/y_test to have the model evaluated and gated in the same call. Pass
     `fixture` instead — a (payload, descriptor) pair from verity.fixture — for kinds
@@ -34,7 +39,7 @@ def assemble(
     return upload(
         payload=payload,
         sha256=sha256,
-        user_id=user_id,
+        workspace=workspace,
         name=name,
         args=args,
         endpoint=endpoint,

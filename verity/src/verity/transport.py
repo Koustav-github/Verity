@@ -1,6 +1,8 @@
 import json
 import httpx
 
+from verity.auth import SessionAuth
+
 # /ingest is synchronous all the way through: identify, evaluate in a sandbox, register,
 # and — since api-fication — build a container image. A cold build (no cached pip layer
 # for this dependency set) genuinely takes minutes, and 60s silently turned that into a
@@ -11,7 +13,7 @@ DEFAULT_TIMEOUT_SECONDS = 600.0
 def upload(
         payload: bytes,
         sha256: str,
-        user_id: str,
+        workspace: str,
         name: str,
         args: dict,
         endpoint: str,
@@ -25,7 +27,7 @@ def upload(
 ) -> dict:
     client = client or httpx.Client(timeout=timeout)
     files = {"artifact": ("artifact", payload, "application/octet-stream")}
-    data = {"user_id": user_id, "name": name, "sha256":sha256, "args": json.dumps(args)}
+    data = {"workspace": workspace, "name": name, "sha256":sha256, "args": json.dumps(args)}
 
     # Sent only when there is something to evaluate — the server reads their absence
     # as "identify this version but don't judge it yet".
@@ -48,7 +50,7 @@ def upload(
         f"{endpoint}/ingest",
         files = files,
         data = data,
-
+        auth = SessionAuth(endpoint),
     )
     response.raise_for_status()
     return response.json()

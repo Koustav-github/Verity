@@ -15,7 +15,7 @@ def test_upload_posts_artifact_bytes_and_metadata_to_ingest_endpoint():
     result = upload(
         payload=b"fake-artifact-bytes",
         sha256="abc123",
-        user_id="u_1",
+        workspace="u_1",
         name="fraud-classifier",
         args={"framework_hint": "sklearn"},
         endpoint="http://verity-server.test",
@@ -44,7 +44,7 @@ def test_upload_sends_the_fixture_as_a_second_file_with_its_descriptor():
     upload(
         payload=b"fake-artifact-bytes",
         sha256="abc123",
-        user_id="u_1",
+        workspace="u_1",
         name="fraud-classifier",
         args={},
         endpoint="http://verity-server.test",
@@ -71,7 +71,7 @@ def test_upload_omits_the_fixture_parts_entirely_when_there_is_no_fixture():
     upload(
         payload=b"fake-artifact-bytes",
         sha256="abc123",
-        user_id="u_1",
+        workspace="u_1",
         name="fraud-classifier",
         args={},
         endpoint="http://verity-server.test",
@@ -95,7 +95,7 @@ def test_upload_sends_the_environment_as_a_json_form_field():
     upload(
         payload=b"fake-artifact-bytes",
         sha256="abc123",
-        user_id="u_1",
+        workspace="u_1",
         name="fraud-classifier",
         args={},
         endpoint="http://verity-server.test",
@@ -121,7 +121,7 @@ def test_upload_omits_the_environment_field_when_none_was_captured():
     upload(
         payload=b"fake-artifact-bytes",
         sha256="abc123",
-        user_id="u_1",
+        workspace="u_1",
         name="fraud-classifier",
         args={},
         endpoint="http://verity-server.test",
@@ -143,7 +143,7 @@ def test_upload_sends_the_alert_email_as_a_form_field_when_given():
     upload(
         payload=b"fake-artifact-bytes",
         sha256="abc123",
-        user_id="u_1",
+        workspace="u_1",
         name="fraud-classifier",
         args={},
         endpoint="http://verity-server.test",
@@ -166,7 +166,7 @@ def test_upload_omits_alert_email_when_not_given():
     upload(
         payload=b"fake-artifact-bytes",
         sha256="abc123",
-        user_id="u_1",
+        workspace="u_1",
         name="fraud-classifier",
         args={},
         endpoint="http://verity-server.test",

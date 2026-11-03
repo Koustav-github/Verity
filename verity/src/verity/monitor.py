@@ -4,6 +4,8 @@ import threading
 import time
 from datetime import datetime, timezone
 
+from verity.auth import SessionAuth
+
 
 class MonitoredModel:
     """A transparent proxy that times predict() and reports it, changing nothing else.
@@ -77,7 +79,11 @@ class _HttpTransport:
             import httpx
 
             self._client = httpx.Client(timeout=10.0)
-        self._client.post(f"{self._endpoint}/telemetry", json={"events": events})
+        self._client.post(
+            f"{self._endpoint}/telemetry",
+            json={"events": events},
+            auth=SessionAuth(self._endpoint),
+        )
 
 
 class TelemetryReporter:
