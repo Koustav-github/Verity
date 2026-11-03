@@ -55,9 +55,11 @@ review" at the end.
 These would make this a failure even if everything technically worked:
 
 - **Open signup on a public server before evaluation is isolated.** An uploaded pickle runs
-  arbitrary code when opened. `execution/sandbox.py` withholds environment variables but
-  shares the machine and disk, so a model could read `server/.env`. This project must not be
-  deployed publicly on its own.
+  arbitrary code when opened. `orchestrator.py` opens the model and the fixture directly in the
+  API process, which holds every credential. `execution/sandbox.py` withholds environment
+  variables but shares the machine and disk, so a model could read `server/.env` there too.
+  This project must not be deployed publicly on its own, and anyone holding an invite link can
+  upload, so links must only go to trusted people until this is fixed.
 - **A route that trusts a caller-supplied identity.** After this work `user_id` is never read
   from a form, path or query string.
 - **Removing a member leaving them with access.** Membership is read from the database on
@@ -75,13 +77,16 @@ services:
 2. `alembic upgrade head` has not been run on the new project; its tables don't exist yet.
 3. In AWS: give the IAM user `Koustav` `ses:SendEmail` and `ses:GetAccount`. The server uses
    that user, through the keys in `server/.env`. `koustavML` is only the Fargate profile.
-4. Verify `verity.deploy.support@gmail.com` in SES in `us-east-1` and request production
-   access. Set `SES_SENDER` and `SES_REGION`.
+4. Verify `verity.deploy.support@gmail.com` in SES in `us-east-1`. Set `SES_SENDER` and
+   `SES_REGION`.
 
-**Known email limit:** SES can't sign mail as `gmail.com`, so these messages fail sender
-authentication. Gmail's DMARC policy is currently `p=none`, so they aren't rejected on that
-basis, but they may land in spam. Test this on real inboxes. A verified domain of our own
-fixes it later and only changes `SES_SENDER`.
+**Known email limit:** the build stays in the SES sandbox, so email only reaches addresses
+verified in SES, and `VERITY_EMAIL_BACKEND=console` covers local work until then. AWS requires
+a verified sending domain for production access, which `gmail.com` can't provide, so a domain
+of our own is needed before launch. Until then, SES can't sign mail as `gmail.com`, so messages
+fail sender authentication. Gmail's DMARC policy is currently `p=none`, so they aren't rejected
+on that basis, but they may land in spam. The domain fixes this too, and only changes
+`SES_SENDER`.
 
 ## Data model
 
@@ -291,7 +296,8 @@ the positioning line), `docs/architecture.md`, `docs/Schemas.md`, `docs/progress
 Separate project, required before real users can upload:
 
 1. Run evaluation and introspection in a throwaway container with no credentials and no access
-   to the server's disk or network.
+   to the server's disk or network. This includes the direct `cloudpickle.loads` calls in
+   `orchestrator.py`, which run in the API process today.
 2. Choose hosting on the current AWS account. The API builds Docker images and holds requests
    open for minutes, so it needs a Docker-capable host with long timeouts.
 3. Close the public port on Fargate tasks, which is open on `0.0.0.0/0:8000` and bypasses all
