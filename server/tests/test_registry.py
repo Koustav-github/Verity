@@ -242,3 +242,19 @@ def test_get_download_urls_returns_none_for_an_unknown_version():
     )
 
     assert result is None
+
+
+def test_version_detail_does_not_reveal_the_containers_own_address():
+    from registry import public_deployment
+
+    assert public_deployment(None) is None
+    assert public_deployment(
+        {
+            "id": "dep_1",
+            "status": "live",
+            "endpoint_url": "http://203.0.113.10:8000",
+            "host_port": 8000,
+            "container_id": "abc",
+            "image_tag": "verity:mv_1",
+        }
+    ) == {"id": "dep_1", "status": "live", "image_tag": "verity:mv_1"}

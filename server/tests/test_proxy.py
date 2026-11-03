@@ -447,7 +447,7 @@ def test_redeploy_stands_up_the_production_version_from_its_stored_artifact():
     response = _redeploy_client(PRODUCTION, fake_redeploy).post("/model_versions/mv_1/deploy")
 
     assert response.status_code == 200
-    assert response.json()["endpoint_url"] == "http://203.0.113.10:8000"
+    assert response.json()["status"] == "live"
     assert calls[0]["model_version_id"] == "mv_1"
     assert calls[0]["payload"] == b"artifact-bytes"
     assert calls[0]["io_schema"] == {"n_features": 2}
@@ -591,3 +591,22 @@ def test_the_gate_uses_the_one_place_that_decides_entitlement(monkeypatch):
     monkeypatch.setattr(main, "can_deploy", lambda workspace: True)
 
     assert client.post("/model_versions/mv_1/deploy").status_code == 200
+
+
+def test_deploying_does_not_reveal_the_containers_own_address():
+    # The container has no login of its own. /predict is the door that checks who's calling, so
+    # nobody should be handed an address that goes around it.
+    response = _redeploy_client(
+        PRODUCTION,
+        lambda **kwargs: {
+            "id": "dep_2",
+            "status": "live",
+            "endpoint_url": "http://203.0.113.10:8000",
+            "host_port": 8000,
+            "image_tag": "verity:mv_1",
+        },
+    ).post("/model_versions/mv_1/deploy")
+
+    assert "203.0.113.10" not in response.text
+    assert "host_port" not in response.json()
+    assert response.json()["image_tag"] == "verity:mv_1"

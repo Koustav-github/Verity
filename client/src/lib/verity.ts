@@ -52,8 +52,6 @@ export type EvalRun = {
 export type Deployment = {
   id: string;
   status: "building" | "live" | "failed" | "stopped";
-  host_port?: number | null;
-  endpoint_url?: string | null;
   image_tag: string;
   error?: { type: string; message: string } | null;
 };

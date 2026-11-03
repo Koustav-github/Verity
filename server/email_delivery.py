@@ -14,7 +14,8 @@ logger = logging.getLogger("verity.email")
 def send_email(*, to, subject, body, client=None):
     backend = os.environ.get("VERITY_EMAIL_BACKEND", "ses")
     if backend == "console":
-        logger.info("Email to %s\nSubject: %s\n\n%s", to, subject, body)
+        # WARNING because plain uvicorn configures no logging, and anything lower would vanish.
+        logger.warning("Email to %s\nSubject: %s\n\n%s", to, subject, body)
         return
     if backend != "ses":
         raise ValueError(f"unknown VERITY_EMAIL_BACKEND {backend!r}; use 'ses' or 'console'")

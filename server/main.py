@@ -428,7 +428,7 @@ def redeploy_version(
     )
 
     try:
-        return redeploy(
+        deployment = redeploy(
             archived_model_version_id=previous_version_id,
             model_version_id=model_version_id,
             payload=blob_store.get(version["artifact_sha256"]),
@@ -439,6 +439,7 @@ def redeploy_version(
         )
     except DeployError as exc:
         raise HTTPException(502, f"deploy failed: {exc}")
+    return registry.public_deployment(deployment)
 
 
 def _record(sink, model_version_id, started, inputs, prediction, exc, prediction_id):

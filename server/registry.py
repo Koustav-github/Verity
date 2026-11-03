@@ -9,6 +9,15 @@ for a read.
 """
 
 
+def public_deployment(deployment):
+    """A deployment as clients may see it. The container has no login of its own, and /predict is
+    the door that checks who's calling, so its address and port stay on the server."""
+    if deployment is None:
+        return None
+    hidden = ("endpoint_url", "host_port", "container_id")
+    return {key: value for key, value in deployment.items() if key not in hidden}
+
+
 def list_models(*, workspace_id, metadata_store):
     models = metadata_store.find_models_by_workspace(workspace_id=workspace_id)
     result = []
@@ -47,7 +56,9 @@ def get_version_detail(*, model_version_id, metadata_store):
         "eval_run": metadata_store.find_eval_run(model_version_id=model_version_id),
         "model_id": version["model_id"],
         "monitoring_config": metadata_store.find_monitoring_config(model_version_id=model_version_id),
-        "deployment": metadata_store.find_deployment(model_version_id=model_version_id),
+        "deployment": public_deployment(
+            metadata_store.find_deployment(model_version_id=model_version_id)
+        ),
     }
 
 

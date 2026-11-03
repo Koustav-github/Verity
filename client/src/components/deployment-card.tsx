@@ -8,21 +8,17 @@ export function DeploymentCard({ deployment }: { deployment: Deployment }) {
       title="Served by api-fication"
       action={<StatusBadge status={deployment.status} />}
     >
-      {deployment.status === "live" && deployment.endpoint_url && (
+      {deployment.status === "live" && (
         <>
-          <LeaderRow
-            label="container"
-            value={<span className="break-all text-xs">{deployment.endpoint_url}</span>}
-          />
           <LeaderRow label="image" value={<span className="break-all text-xs">{deployment.image_tag}</span>} />
 
           <div className="mt-3 border-t border-dotted border-rule pt-2">
             <p className="mb-1 text-[10px] uppercase tracking-[0.15em] text-ink-soft">
               Call it
             </p>
-            {/* The proxy first: it is the address that survives a promotion, and it is
-                what records the telemetry shown below. The container's own URL changes
-                every deploy and bypasses all of it. */}
+            {/* The only address given out: it survives a promotion, checks who's calling, and
+                records the telemetry shown below. The container's own address stays server-side,
+                because it does none of that. */}
             <pre className="overflow-x-auto border border-rule bg-paper px-2 py-1.5 text-[11px] leading-relaxed">
 {`POST /workspaces/<workspace>/models/<name>/predict
 Authorization: Bearer <token>
