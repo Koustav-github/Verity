@@ -21,7 +21,7 @@ const browser = await puppeteer.launch({
 // The wide one is wider than most screens and the tall one covers phones and small tablets, so
 // they're nearly always cropped at the sides, where the framing still matches.
 const SHAPES = { wide: { width: 2400, height: 1000 }, tall: { width: 800, height: 1000 } };
-for (const [page, name] of [["index", "home"], ["models", "models"], ["training", "training"], ["roadmap", "roadmap"], ["docs", "docs"]]) {
+for (const [page, name] of [["index", "home"], ["models", "models"], ["roadmap", "roadmap"], ["docs", "docs"]]) {
   if (process.argv[2] && process.argv[2] !== name) continue;
   const html = path.join(SITE, `${page}.html`);
   const blurs = [];

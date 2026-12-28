@@ -9,7 +9,6 @@ const LETTERS = JSON.parse(fs.readFileSync(new URL("letters.json", import.meta.u
 const HEADLINES = {
   index: ["Your model is", "trained. Let’s", "get it live."],
   models: ["Different", "models need", "different tests"],
-  training: ["You train it.", "Verity tells you", "when to train", "again."],
   roadmap: ["Where Verity", "is going"],
   docs: ["From notebook", "to live model"],
   credits: ["Credits"],

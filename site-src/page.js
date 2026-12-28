@@ -58,3 +58,14 @@ function glide(list) {
   go(home());
 }
 document.querySelectorAll(".top nav, .contents ol").forEach(glide);
+
+// The pictures beside the steps play once, when they come into view.
+const seen = new IntersectionObserver((entries) => entries.forEach((e) => {
+  if (!e.isIntersecting) return;
+  e.target.classList.remove("waits");
+  seen.unobserve(e.target);
+}), { threshold: 0.6 });
+document.querySelectorAll(".lead").forEach((lead) => {
+  lead.classList.add("waits");
+  seen.observe(lead);
+});

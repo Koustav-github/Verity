@@ -24,7 +24,6 @@
   <nav id="links" aria-label="Main">
     <a href="/#how">How it works</a>
     <a href="/models">Model types</a>
-    <a href="/training">Training</a>
     <a href="/roadmap">Roadmap</a>
     <a href="/docs">Docs</a>
     <a href="https://github.com/Koustav-github/Verity">GitHub</a>
@@ -48,8 +47,16 @@
     <h2 class="visually-hidden">What happens to your model</h2>
     <ol>
       <li class="panel" id="how"><div class="wrap"><div class="words">
-        <h3>Hawkeye identifies it</h3>
-        <p>Four agents look after your model, and Hawkeye goes first. As soon as you upload, it works out what the model is, so you don’t fill in a form or write a config file.</p>
+        <div class="lead">
+          <h3>Hawkeye identifies it</h3>
+          <dl class="proof facts" aria-label="Example: what Hawkeye finds in a customer churn model">
+            <div><dt>Framework</dt><dd>scikit-learn</dd></div>
+            <div><dt>Type</dt><dd>RandomForest<wbr>Classifier</dd></div>
+            <div><dt>Task</dt><dd>Classification</dd></div>
+            <div><dt>Inputs</dt><dd>tenure, charges, calls</dd></div>
+          </dl>
+        </div>
+        <p>Let’s follow one example, a model that predicts which customers will leave. You upload it, and Hawkeye works out what it is, so you don’t fill in a form or write a config file.</p>
         <dl>
           <div><dt>The model</dt><dd>Its framework (scikit-learn, XGBoost or LightGBM), its exact type, and the settings it was built with.</dd></div>
           <div><dt>The task</dt><dd>Whether it sorts things into classes or predicts a number. Nat uses this to choose the right tests.</dd></div>
@@ -58,7 +65,14 @@
         </dl>
       </div></div></li>
       <li class="panel"><div class="wrap"><div class="words">
-        <h3>Nat tests it</h3>
+        <div class="lead">
+          <h3>Nat tests it</h3>
+          <ul class="proof bars" aria-label="Example: version 3 against its limits">
+            <li><span>Accuracy</span><b>0.94</b><i style="--fill:94%;--limit:90%"></i><small>needs 0.90</small></li>
+            <li><span>F1 score</span><b>0.92</b><i style="--fill:92%;--limit:88%"></i><small>needs 0.88</small></li>
+            <li><span>Slow requests (p95)</span><b>12 ms</b><i style="--fill:12%;--limit:100%"></i><small>limit 100 ms</small></li>
+          </ul>
+        </div>
         <p>Nat runs the model on the labelled data you send and decides what “good enough” means for it. The limits are set before the scores are known, so they can’t be bent to fit the result.</p>
         <dl>
           <div><dt>Picks the measures</dt><dd>Accuracy, F1 or ROC AUC for a model that sorts things into classes. MAE or R² for one that predicts a number.</dd></div>
@@ -68,7 +82,14 @@
         </dl>
       </div></div></li>
       <li class="panel"><div class="wrap"><div class="words">
-        <h3>Fury decides</h3>
+        <div class="lead">
+          <h3>Fury decides</h3>
+          <ol class="proof stack" aria-label="Example: the version history">
+            <li><b>Version 4</b><span class="bad">Held back</span><small>Missed on accuracy and F1 score</small></li>
+            <li><b>Version 3</b><span class="good">Production</span><small>Met every limit</small></li>
+            <li><b>Version 2</b><span>Archived</span><small>Replaced by version 3</small></li>
+          </ol>
+        </div>
         <p>Fury turns the test results into a decision, and the rule is simple: a version has to meet every limit. If it misses one, it’s held back, however good the other scores are.</p>
         <dl>
           <div><dt>If it passes</dt><dd>It becomes the production version, ready to deploy. The one before it is archived, not deleted.</dd></div>
@@ -78,7 +99,17 @@
         </dl>
       </div></div></li>
       <li class="panel"><div class="wrap"><div class="words">
-        <h3>The owner deploys it</h3>
+        <div class="lead">
+          <h3>The owner deploys it</h3>
+          <pre class="proof talk" tabindex="0" aria-label="Example: a request and its answer"><code><i>You send one customer</i>
+{"tenure": 3, "charges": 89.5,
+ "calls": 4}
+
+<i>The model answers</i>
+{"predictions": <b>[1]</b>,
+ "probabilities":
+   [[0.18, <b>0.82</b>]]}</code></pre>
+        </div>
         <p>Passing the tests doesn’t put a model live. The workspace owner decides when, with one click, and Verity does the packaging you’d otherwise do by hand.</p>
         <dl>
           <div><dt>Its own container</dt><dd>Built for this version alone, with the Python and library versions you trained with.</dd></div>
@@ -88,13 +119,24 @@
         </dl>
       </div></div></li>
       <li class="panel"><div class="wrap"><div class="words">
-        <h3>Falcon keeps watch</h3>
+        <div class="lead">
+          <h3>Falcon keeps watch</h3>
+          <figure class="proof slip">
+            <svg viewBox="0 0 320 150" role="img" aria-label="Example: accuracy on real outcomes slides from 0.94 to 0.86, crosses its 0.90 limit, and an alert goes out">
+              <path class="limit" d="M0 84H320"/><text x="0" y="104">limit 0.90</text>
+              <path class="line" pathLength="1" d="M4 34L56 38L108 34L160 50L212 66L264 98L308 128"/>
+              <circle cx="241" cy="84" r="7"/><text class="warn" x="254" y="72">Alert</text>
+              <text x="0" y="18">0.94</text><text x="258" y="143">0.86</text>
+            </svg>
+            <figcaption>Accuracy on real outcomes, over time</figcaption>
+          </figure>
+        </div>
         <p>Models often get worse quietly, as the world drifts away from the data they learned from. Falcon checks the live model as new requests and real outcomes come in.</p>
         <dl>
           <div><dt>Errors and speed</dt><dd>It compares the last 15 minutes with the 15 before. If errors or slow responses are more than 50% worse, it raises an alert.</dd></div>
           <div><dt>Quality</dt><dd>Send back what actually happened. After 30 outcomes, Falcon scores the model again, against the same limits it passed to be promoted.</dd></div>
           <div><dt>The alert</dt><dd>It appears on the version’s page and goes to the email address you chose.</dd></div>
-          <div><dt>What you do next</dt><dd>Retrain and upload under the same name. The new version goes through the same steps, starting with Hawkeye.</dd></div>
+          <div><dt>What you do next</dt><dd>Verity doesn’t train models, so retraining stays with you and your tools. Upload the result under the same name and it goes through these steps again.</dd></div>
         </dl>
       </div></div></li>
     </ol>

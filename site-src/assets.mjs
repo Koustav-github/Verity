@@ -14,7 +14,7 @@ const cliRoot = path.join(import.meta.dirname, "node_modules/@gltf-transform/cli
 const CLI = path.join(cliRoot, Object.values(JSON.parse(fs.readFileSync(`${cliRoot}/package.json`)).bin)[0]);
 
 const MATERIALS = {
-  green_metal_rust: 512, metal_plate_02: 256, rusty_metal_02: 512, concrete_floor_worn_001: 512,
+  green_metal_rust: 512, metal_plate_02: 256, concrete_floor_worn_001: 512,
   asphalt_02: 512, wooden_rough_planks: 512,
 };
 // Texture size, then how much of the geometry to keep. Small, because the wait for a scene is
@@ -23,7 +23,7 @@ const OBJECTS = {
   concrete_road_barrier: [256, 0.1], hand_truck: [256, 0.4], Barrel_01: [256, 0.6], wooden_crate_02: [256, 0.6],
   hanging_industrial_lamp: [256, 0.5], drawer_cabinet: [512, 0.4], Camera_01: [512, 0.3],
   book_encyclopedia_set_01: [512, 0.2], chess_set: [256, 0.25], metal_toolbox: [256, 0.5],
-  security_light: [256, 0.4], street_lamp_01: [256, 0.3], classic_laptop: [512, 0.7],
+  street_lamp_01: [256, 0.3], classic_laptop: [512, 0.7],
   desk_lamp_arm_01: [256, 0.4], binder_notebook: [256, 0.4],
 };
 
