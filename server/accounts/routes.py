@@ -219,7 +219,7 @@ def _session_response(accounts, response, user, *, ended, family_id=None, client
         accounts.revoke_refresh_family(family_id=family_id)
         raise ended
     body = {
-        "access_token": security.create_access_token(user["id"]),
+        "access_token": security.create_access_token(user["id"], user.get("sessions_revoked_at")),
         "token_type": "bearer",
         "expires_in": security.ACCESS_TOKEN_SECONDS,
         "user": public_user(user),
@@ -517,6 +517,8 @@ def reset_password(
 ):
     _limit(request, limiter, "reset")
     invalid = _error(400, "invalid_token", "This reset link isn't valid. Request a new one.")
+    # Slow, so it comes before anything another reset could race with.
+    password_hash = security.hash_password(body.password)
     token = accounts.find_email_token(token_hash=security.hash_token(body.token), purpose="reset")
     if token is None or token.get("used_at"):
         raise invalid
@@ -532,14 +534,17 @@ def reset_password(
         user, datetime.fromisoformat(token["created_at"])
     ):
         raise invalid
+    # Receiving this link proves the same thing a verification link does. A reset is often
+    # because someone else got in, so whatever sessions exist end here too.
+    if not accounts.reset_password(
+        user_id=user_id,
+        password_hash=password_hash,
+        last_reset=user.get("sessions_revoked_at"),
+        verify_email=not user.get("email_verified_at"),
+    ):
+        raise invalid
     # Any other link still in an inbox would let whoever holds it undo this reset.
     accounts.end_reset_links(user_id=user_id)
-    accounts.update_password(user_id=user_id, password_hash=security.hash_password(body.password))
-    # Receiving this link proves the same thing a verification link does.
-    if not user.get("email_verified_at"):
-        accounts.mark_email_verified(user_id=user_id)
-    # A reset is often because someone else got in. Whatever sessions exist end here.
-    accounts.revoke_all_refresh_tokens(user_id=user_id)
     return {"status": "password_reset"}
 
 

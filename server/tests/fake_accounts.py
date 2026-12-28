@@ -51,8 +51,18 @@ class FakeAccountStore:
         if full_name is not None:
             row["full_name"] = full_name
 
-    def update_password(self, *, user_id, password_hash):
-        self.users[user_id]["password_hash"] = password_hash
+    def reset_password(self, *, user_id, password_hash, last_reset, verify_email):
+        user = self.users[user_id]
+        if user["sessions_revoked_at"] != last_reset:
+            return False
+        user["password_hash"] = password_hash
+        user["sessions_revoked_at"] = _now()
+        if verify_email:
+            user["email_verified_at"] = _now()
+        for row in self.refresh_tokens.values():
+            if row["user_id"] == user_id and row["revoked_at"] is None:
+                row["revoked_at"] = _now()
+        return True
 
     def save_email_token(
         self,
@@ -131,12 +141,6 @@ class FakeAccountStore:
     def revoke_refresh_family(self, *, family_id):
         for row in self.refresh_tokens.values():
             if row["family_id"] == family_id and row["revoked_at"] is None:
-                row["revoked_at"] = _now()
-
-    def revoke_all_refresh_tokens(self, *, user_id):
-        self.users[user_id]["sessions_revoked_at"] = _now()
-        for row in self.refresh_tokens.values():
-            if row["user_id"] == user_id and row["revoked_at"] is None:
                 row["revoked_at"] = _now()
 
     def create_workspace(self, *, name, slug, owner_id):

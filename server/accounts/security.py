@@ -56,7 +56,7 @@ def require_jwt_secret():
         )
 
 
-def create_access_token(user_id):
+def create_access_token(user_id, sessions_revoked_at=None):
     # Carries who the caller is and nothing about what they can reach. Membership is read
     # from the database per request, so removing someone takes effect immediately.
     now = datetime.now(timezone.utc)
@@ -65,9 +65,10 @@ def create_access_token(user_id):
             "iss": _ISSUER,
             "sub": user_id,
             "iat": now,
-            # iat only has whole seconds, too coarse to tell a login just before a password
-            # reset from one just after it.
-            "iat_us": int(now.timestamp() * 1_000_000),
+            # The user's last password reset as the caller saw it. A reset changes it, which ends
+            # this token. Matching the value rather than comparing times leaves no gap for a
+            # reset that was already under way when this was issued.
+            "ses": sessions_revoked_at,
             "exp": now + timedelta(seconds=ACCESS_TOKEN_SECONDS),
         },
         os.environ["VERITY_JWT_SECRET"],
@@ -76,19 +77,20 @@ def create_access_token(user_id):
 
 
 def read_access_token(token):
-    """Who the token is for, and when it was issued."""
+    """Who the token is for, and the password reset it was issued under."""
     try:
         claims = jwt.decode(
             token,
             os.environ["VERITY_JWT_SECRET"],
             algorithms=[_ALGORITHM],
             issuer=_ISSUER,
-            options={"require": ["exp", "sub", "iss", "iat_us"]},
+            options={"require": ["exp", "sub", "iss"]},
         )
-        issued_at = datetime.fromtimestamp(claims["iat_us"] / 1_000_000, timezone.utc)
-    except (jwt.PyJWTError, TypeError, ValueError, OverflowError, OSError) as exc:
+    except jwt.PyJWTError as exc:
         raise InvalidToken(str(exc)) from exc
-    return claims["sub"], issued_at
+    if "ses" not in claims:
+        raise InvalidToken("the token does not say which session it belongs to")
+    return claims["sub"], claims["ses"]
 
 
 def decode_access_token(token):

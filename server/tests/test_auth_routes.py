@@ -68,6 +68,16 @@ def _login(http, email="alice@example.com", password=PASSWORD, **extra):
     return http.post("/auth/login", json={"email": email, "password": password, **extra})
 
 
+def _reset_elsewhere(store, user_id, password=PASSWORD):
+    """Another request's password reset, landing at a moment the test chooses."""
+    assert store.reset_password(
+        user_id=user_id,
+        password_hash=security.hash_password(password),
+        last_reset=store.find_user(user_id=user_id)["sessions_revoked_at"],
+        verify_email=False,
+    )
+
+
 def _hours_ago(hours):
     return (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
 
@@ -276,7 +286,7 @@ def test_a_refresh_that_loses_a_race_with_a_password_reset_does_not_survive_it(c
 
     def reset_lands_mid_refresh(**kwargs):
         # The reset commits after this refresh passed its checks, before its insert.
-        store.revoke_all_refresh_tokens(user_id=kwargs["user_id"])
+        _reset_elsewhere(store, kwargs["user_id"])
         real_save(**kwargs)
 
     store.save_refresh_token = reset_lands_mid_refresh
@@ -297,7 +307,7 @@ def test_a_session_from_before_a_reset_is_refused_even_if_read_just_before_it(cl
     def reset_lands_right_after_the_read(**kwargs):
         # This refresh holds a copy showing the token as live. The reset happens now.
         row = real_find(**kwargs)
-        store.revoke_all_refresh_tokens(user_id=row["user_id"])
+        _reset_elsewhere(store, row["user_id"])
         return row
 
     store.find_refresh_token = reset_lands_right_after_the_read
@@ -313,7 +323,7 @@ def test_a_login_after_a_reset_can_still_refresh(client, env):
     store, mailer, _ = env
     _verified_user(client, mailer)
     user = store.find_user_by_email(email="alice@example.com")
-    store.revoke_all_refresh_tokens(user_id=user["id"])
+    _reset_elsewhere(store, user["id"])
 
     token = _login(client, client="sdk").json()["refresh_token"]
 
@@ -961,10 +971,7 @@ def test_a_login_that_loses_a_race_with_a_password_reset_does_not_survive_it(cli
 
     def reset_lands_mid_login(**kwargs):
         # The old password has already checked out. The reset commits before the insert.
-        store.update_password(
-            user_id=kwargs["user_id"], password_hash=security.hash_password("a brand new password")
-        )
-        store.revoke_all_refresh_tokens(user_id=kwargs["user_id"])
+        _reset_elsewhere(store, kwargs["user_id"], password="a brand new password")
         real_save(**kwargs)
 
     store.save_refresh_token = reset_lands_mid_login
@@ -1004,7 +1011,7 @@ def test_a_reset_link_read_just_before_another_reset_is_refused(client, env):
 
     def another_reset_lands_first(**kwargs):
         user = store.find_user_by_email(email="alice@example.com")
-        store.revoke_all_refresh_tokens(user_id=user["id"])
+        _reset_elsewhere(store, user["id"])
         return real_consume(**kwargs)
 
     store.consume_email_token = another_reset_lands_first
@@ -1028,3 +1035,39 @@ def test_a_reset_requested_after_a_reset_still_works(client, env):
         )
         assert response.status_code == 200
     assert _login(client, password="a second new password").status_code == 200
+
+
+def test_only_one_of_two_simultaneous_resets_wins(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+    real_find = store.find_user
+
+    def another_reset_lands_right_after_the_read(**kwargs):
+        store.find_user = real_find
+        row = real_find(**kwargs)
+        _reset_elsewhere(store, row["id"], password="the winning password")
+        return row
+
+    store.find_user = another_reset_lands_right_after_the_read
+
+    response = client.post(
+        "/auth/reset-password", json={"token": mailer.token(), "password": "the losing password"}
+    )
+
+    assert response.status_code == 400
+    assert _login(client, password="the losing password").status_code == 401
+    assert _login(client, password="the winning password").status_code == 200
+
+
+def test_a_token_issued_while_a_reset_is_landing_does_not_outlive_it(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    user = store.find_user_by_email(email="alice@example.com")
+    token = _login(client).json()["access_token"]
+    # The reset took its timestamp before this login, but its write only landed afterwards.
+    store.users[user["id"]]["sessions_revoked_at"] = _hours_ago(1)
+
+    response = client.get("/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 401

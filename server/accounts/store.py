@@ -48,10 +48,27 @@ class SupabaseAccountStore:
             changes["full_name"] = full_name
         self.client.table("app_user").update(changes).eq("id", user_id).execute()
 
-    def update_password(self, *, user_id, password_hash):
-        self.client.table("app_user").update({"password_hash": password_hash}).eq(
-            "id", user_id
+    def reset_password(self, *, user_id, password_hash, last_reset, verify_email):
+        """Change the password and end every session. False if another reset got there first."""
+        now = _now()
+        changes = {"password_hash": password_hash, "sessions_revoked_at": now}
+        if verify_email:
+            changes["email_verified_at"] = now
+        # One write, and only if no reset has happened since the caller looked. Of two racing,
+        # the database lets a single one match.
+        query = self.client.table("app_user").update(changes).eq("id", user_id)
+        if last_reset is None:
+            query = query.is_("sessions_revoked_at", "null")
+        else:
+            query = query.eq("sessions_revoked_at", last_reset)
+        if not query.execute().data:
+            return False
+        # After the stamp: a refresh that inserts later sees it when it re-checks, and one that
+        # inserted earlier is caught here.
+        self.client.table("refresh_token").update({"revoked_at": now}).eq("user_id", user_id).is_(
+            "revoked_at", "null"
         ).execute()
+        return True
 
     def save_email_token(
         self,
@@ -138,16 +155,6 @@ class SupabaseAccountStore:
     def revoke_refresh_family(self, *, family_id):
         self.client.table("refresh_token").update({"revoked_at": _now()}).eq(
             "family_id", family_id
-        ).is_("revoked_at", "null").execute()
-
-    def revoke_all_refresh_tokens(self, *, user_id):
-        # Stamped first: a refresh that inserts after this sees the stamp when it re-checks,
-        # and one that inserted before it is caught by the update below.
-        self.client.table("app_user").update({"sessions_revoked_at": _now()}).eq(
-            "id", user_id
-        ).execute()
-        self.client.table("refresh_token").update({"revoked_at": _now()}).eq(
-            "user_id", user_id
         ).is_("revoked_at", "null").execute()
 
     def create_workspace(self, *, name, slug, owner_id):

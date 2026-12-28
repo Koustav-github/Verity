@@ -112,3 +112,26 @@ def test_ending_reset_links_only_touches_that_users_unused_reset_links():
 
     assert client.calls[0][0] == "email_token"
     assert client.calls[0][3] == [("user_id", "usr_1"), ("purpose", "reset"), ("used_at", None)]
+
+
+def _reset(store, last_reset):
+    return store.reset_password(
+        user_id="usr_1", password_hash="new", last_reset=last_reset, verify_email=False
+    )
+
+
+def test_reset_password_changes_the_password_and_ends_sessions_in_one_write():
+    store, client = _store(rows={"app_user": [{"id": "usr_1", "sessions_revoked_at": None}]})
+
+    assert _reset(store, None) is True
+    assert client.calls[0][0] == "app_user"
+    assert client.calls[0][3] == [("id", "usr_1"), ("sessions_revoked_at", None)]
+    assert client.calls[1][0] == "refresh_token"
+
+
+def test_reset_password_does_nothing_if_another_reset_came_first():
+    rows = {"app_user": [{"id": "usr_1", "sessions_revoked_at": "2026-01-02"}]}
+    store, client = _store(rows=rows)
+
+    assert _reset(store, "2026-01-01") is False
+    assert len(client.calls) == 1
