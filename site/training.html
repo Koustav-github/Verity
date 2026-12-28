@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training | Verity</title>
+<meta name="description" content="You train the model with your own tools. Verity checks each version and tells you when it may be time to retrain.">
+<meta property="og:title" content="Training | Verity">
+<meta property="og:description" content="You train the model with your own tools. Verity checks each version and tells you when it may be time to retrain.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#ebf7f3">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="/"><img src="/logo.png" alt="">Verity</a>
+  <nav aria-label="Main">
+    <a href="/#how">How it works</a>
+    <a href="/models.html">Model types</a>
+    <a href="/training.html" aria-current="page">Training</a>
+    <a href="/roadmap.html">Roadmap</a>
+    <a href="https://github.com/Koustav-github/Verity">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="wrap page-head">
+    <h1>You train it. Verity tells you when to train again.</h1>
+    <p>Verity doesn’t train models. Your data, your tools and your judgement stay with you, in a notebook or wherever you already work. Verity takes over once you have a trained model.</p>
+  </section>
+  <section class="white"><div class="wrap steps">
+    <h2>How retraining works today</h2>
+    <ol>
+      <li><h3>Your model is live</h3><p>Verity records its predictions, errors and response times.</p></li>
+      <li><h3>You send real outcomes</h3><p>When you learn what actually happened, such as whether a customer left, you report it. After 30 outcomes, Verity scores the live model again.</p></li>
+      <li><h3>You get an alert</h3><p>If the scores fall below the limits the model had to pass, Verity emails you.</p></li>
+      <li><h3>You retrain</h3><p>Train on newer data with your usual tools, then upload the model under the same name.</p></li>
+      <li><h3>The new version has to pass</h3><p>If it doesn’t, the current one keeps running. If it does, the workspace owner chooses when to deploy it.</p></li>
+    </ol>
+  </div></section>
+  <section class="wrap section">
+    <div class="stage">
+      <div><h2>What we plan to add</h2><p>A person will still make the decision to retrain and to deploy.</p></div>
+      <dl class="plain">
+        <div><dt>Retraining suggestions</dt><dd>Verity would point out which model needs attention and why.</dd></div>
+        <div><dt>Starting your training pipeline</dt><dd>Connect the pipeline you already have, so an approved suggestion can start it.</dd></div>
+        <div><dt>Trying versions side by side</dt><dd>Run a new version alongside the current one on real requests before switching over.</dd></div>
+      </dl>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></div></footer>
+</body>
+</html>

@@ -9,144 +9,20 @@
 <meta property="og:description" content="Tests, versions, serves and watches your machine learning models.">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#ebf7f3">
-<link rel="icon" type="image/png" href="favicon.png">
+<link rel="icon" type="image/png" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<style>
-:root {
-  --mint: #ebf7f3;
-  --mint-deep: #cfe9e1;
-  --black: #000;
-  --slate: #3d4f4a;
-  --teal: #2a9d84;
-  --teal-text: #14705c;
-  --red: #b3261e;
-}
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body {
-  margin: 0;
-  background: var(--mint);
-  color: var(--black);
-  font: 400 1.0625rem/1.6 "IBM Plex Sans", system-ui, sans-serif;
-}
-.wrap { width: min(100% - 2.5rem, 70rem); margin-inline: auto; }
-h1, h2 {
-  margin: 0;
-  font-family: "IBM Plex Sans Condensed", "IBM Plex Sans", sans-serif;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  text-wrap: balance;
-}
-h1 { font-size: clamp(2.6rem, 6vw, 4.5rem); line-height: 1; }
-h2 { font-size: clamp(1.9rem, 3.6vw, 2.75rem); line-height: 1.08; }
-h3 { margin: 0; font-size: 1.1875rem; line-height: 1.35; }
-p { margin: 0; max-width: 62ch; }
-a { color: inherit; text-underline-offset: 0.2em; }
-:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
-
-.top { display: flex; align-items: center; gap: 1.5rem; padding-block: 1.25rem; }
-.brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; font-size: 1.25rem; text-decoration: none; }
-.brand img { height: 2.75rem; width: auto; }
-.top nav { margin-left: auto; display: flex; gap: 1.5rem; }
-
-.hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: clamp(2rem, 5vw, 4.5rem);
-  align-items: center;
-  padding-block: clamp(2rem, 6vw, 5rem) clamp(3.5rem, 8vw, 6.5rem);
-}
-.hero > div:first-child p { margin-top: 1.5rem; font-size: 1.1875rem; color: var(--slate); max-width: 46ch; }
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 2rem; }
-.button {
-  display: inline-block;
-  padding: 0.8rem 1.4rem;
-  background: var(--black);
-  color: #fff;
-  font-weight: 600;
-  text-decoration: none;
-  border-radius: 0.5rem;
-}
-.button:hover { background: var(--teal-text); }
-
-.report { background: #fff; border-radius: 1.25rem; padding: clamp(1.25rem, 3vw, 2rem); }
-.switch { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; padding: 0.25rem; background: var(--mint); border-radius: 0.65rem; }
-.switch button {
-  padding: 0.6rem; border: 0; border-radius: 0.45rem; background: transparent;
-  color: var(--slate); font: inherit; font-weight: 500; cursor: pointer;
-}
-.switch button[aria-pressed="true"] { background: var(--black); color: #fff; }
-.verdict { display: flex; align-items: center; gap: 1rem; min-height: 6.5rem; margin-top: 1rem; }
-.verdict svg { flex: none; width: 5.25rem; height: 4.5rem; }
-.verdict path { fill: none; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
-.verdict strong { display: block; font: 700 2rem/1.1 "IBM Plex Sans Condensed", sans-serif; }
-.verdict span { display: block; margin-top: 0.25rem; line-height: 1.4; color: var(--slate); }
-.draw path { animation: draw 420ms ease-out both; }
-@keyframes draw { from { stroke-dashoffset: 1; } }
-table { width: 100%; margin-top: 0.75rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { padding: 0.55rem 0; text-align: right; font-weight: 400; border-top: 1px solid var(--mint-deep); }
-th:first-child { text-align: left; }
-thead th { border-top: 0; color: var(--slate); font-size: 0.9375rem; }
-td { white-space: nowrap; }
-td.bad { color: var(--red); font-weight: 600; }
-.note { margin-top: 1rem; font-size: 0.9375rem; color: var(--slate); }
-
-.code { background: var(--black); color: #fff; padding-block: clamp(3.5rem, 8vw, 6rem); }
-.code .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: center; }
-.code p { margin-top: 1.25rem; color: #c5d8d2; }
-pre { margin: 0; overflow-x: auto; font: 400 1rem/1.75 "IBM Plex Mono", ui-monospace, monospace; }
-pre b { font-weight: 500; color: #63d4ba; }
-
-.steps { padding-block: clamp(4rem, 9vw, 7rem); }
-.steps ol { list-style: none; margin: 3rem 0 0; padding: 0; counter-reset: s; }
-.steps li {
-  counter-increment: s; position: relative;
-  display: grid; grid-template-columns: 3.5rem minmax(0, 17rem) minmax(0, 1fr);
-  gap: 0 1.5rem; padding-bottom: 2.5rem;
-}
-.steps li:last-child { padding-bottom: 0; }
-.steps li::before {
-  content: counter(s); z-index: 1;
-  display: grid; place-items: center; width: 2.75rem; height: 2.75rem;
-  border-radius: 50%; background: var(--teal-text); color: #fff; font-weight: 600;
-}
-.steps li:not(:last-child)::after {
-  content: ""; position: absolute; left: 1.25rem; top: 0; bottom: 0; width: 0.25rem; background: var(--mint-deep);
-}
-.steps h3 { padding-top: 0.55rem; }
-.steps li p { padding-top: 0.45rem; color: var(--slate); }
-
-.fit { background: var(--mint-deep); padding-block: clamp(3.5rem, 8vw, 6rem); }
-.fit .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2rem clamp(2rem, 5vw, 4.5rem); }
-.fit dl { margin: 0; display: grid; gap: 1.5rem; }
-.fit dt { font-weight: 600; }
-.fit dd { margin: 0.15rem 0 0; max-width: 62ch; color: var(--slate); }
-
-.pilot { padding-block: clamp(4rem, 9vw, 7rem); }
-.pilot p { margin-top: 1.25rem; font-size: 1.1875rem; color: var(--slate); }
-footer { padding-block: 1.75rem; border-top: 1px solid var(--mint-deep); color: var(--slate); }
-footer .wrap { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; justify-content: space-between; }
-
-@media (max-width: 52rem) {
-  .hero, .code .wrap, .fit .wrap { grid-template-columns: minmax(0, 1fr); }
-  .steps li { grid-template-columns: 2.75rem minmax(0, 1fr); }
-  .steps li p { grid-column: 2; }
-  pre { font-size: 0.875rem; }
-}
-@media (max-width: 30rem) { .top nav a:first-child { display: none; } }
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .draw path { animation: none; }
-}
-</style>
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="wrap top">
-  <a class="brand" href="#top"><img src="logo.png" alt="">Verity</a>
+  <a class="brand" href="/"><img src="/logo.png" alt="">Verity</a>
   <nav aria-label="Main">
-    <a href="#how">How it works</a>
+    <a href="/#how">How it works</a>
+    <a href="/models.html">Model types</a>
+    <a href="/training.html">Training</a>
+    <a href="/roadmap.html">Roadmap</a>
     <a href="https://github.com/Koustav-github/Verity">GitHub</a>
   </nav>
 </header>
@@ -214,12 +90,30 @@ verity.<b>assemble</b>(
     </ol>
   </section>
 
+  <section class="white section">
+    <div class="wrap">
+      <h2>What it takes off your plate</h2>
+      <p>Getting a model into use takes a lot of work that has nothing to do with the model. Verity does that part, and you still decide what ships.</p>
+      <table class="compare">
+        <thead><tr><th scope="col">Doing it by hand</th><th scope="col">With Verity</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Write an API around the model</th><td>The API is generated from the inputs your model expects</td></tr>
+          <tr><th scope="row">Match the library versions you trained with</th><td>They’re recorded when you upload, then installed in the container</td></tr>
+          <tr><th scope="row">Build a container and get it running</th><td>The workspace owner clicks deploy</td></tr>
+          <tr><th scope="row">Decide which scores matter and what’s good enough</th><td>Verity picks both to suit the task, and shows you the limits it used</td></tr>
+          <tr><th scope="row">Make sure a new version isn’t worse than it should be</th><td>A version that misses a limit can’t be promoted</td></tr>
+          <tr><th scope="row">Set up monitoring, usually later</th><td>It’s on from the first request</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
   <section class="fit">
     <div class="wrap">
       <h2>Made for small data teams</h2>
       <dl>
         <div><dt>Who it’s for</dt><dd>Teams with models worth using and nobody whose full-time job is deploying them.</dd></div>
-        <div><dt>What it supports today</dt><dd>Models for tabular data, built with scikit-learn, XGBoost or LightGBM. Deep learning and language models aren’t supported yet.</dd></div>
+        <div><dt>What it supports today</dt><dd>Models for tabular data, built with scikit-learn, XGBoost or LightGBM. Deep learning and language models aren’t supported yet. <a href="/models.html">See what’s planned</a>.</dd></div>
         <div><dt>Where models run</dt><dd>In containers on AWS Fargate. You can also host a model yourself and have it report to Verity.</dd></div>
         <div><dt>Working together</dt><dd>Invite your team to a workspace with a link. Everyone sees the same models and results.</dd></div>
       </dl>
