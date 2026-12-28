@@ -24,7 +24,6 @@ function follow() {
   requestAnimationFrame(() => {
     queued = false;
     goal = where();
-    panels.forEach((p, i) => p.style.setProperty("--near", Math.max(0, Math.min(1, 1.9 - Math.abs(goal - i) * 2.6))));
     steps.forEach((s, i) => (s.style.opacity = i + 1 === Math.round(goal) ? 1 : 0));
     worker?.postMessage({ goal });
   });

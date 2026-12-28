@@ -9,7 +9,7 @@
   --raised: #12191c;
   --line: #263135;
   --ink: #ebf1ee;
-  --soft: #a5b3ae;
+  --soft: #bfccc7;
   --teal: #5fd3b8;
   --lamp: #f2b36b;
   --red: #ff8a7a;
@@ -39,8 +39,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
 /* Stays at the top of the screen while the page scrolls under it. */
 .top { position: fixed; inset: 0 0 auto; z-index: 10; display: flex; align-items: center; gap: 1.5rem; padding-block: 0.9rem; }
 .top::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw); background: var(--ground); border-bottom: 1px solid var(--line); opacity: 0; transition: opacity 200ms; }
-.top.solid::before { opacity: 0.96; }
-.top.open::before { opacity: 1; }
+.top.solid::before, .top.open::before { opacity: 1; }
 .menu { display: none; }
 .brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; font-size: 1.25rem; text-decoration: none; }
 .brand img { height: 2.75rem; width: auto; }
@@ -216,47 +215,50 @@ html:not(.has-scene) main { padding-top: 4.5rem; }
 .view img { object-fit: cover; object-position: 70% 50%; transition: opacity 500ms; }
 .view canvas { opacity: 0; transition: opacity 700ms ease-out; }
 .view canvas.ready { opacity: 1; }
-/* Keeps text readable whatever the scene does behind it. */
+/* The words come first. The scene is a dim backdrop, and only moves behind them. */
 .has-scene .track::after {
   content: ""; position: absolute; inset: 0;
-  background: linear-gradient(90deg, rgb(11 16 18 / 0.88), rgb(11 16 18 / 0.72) 34%, rgb(11 16 18 / 0) 60%);
+  background: linear-gradient(90deg, rgb(11 16 18 / 0.88), rgb(11 16 18 / 0.8) 55%, rgb(11 16 18 / 0.5));
 }
 /* The picture ends in the page's own colour rather than at an edge. */
 .has-scene .story::after {
   content: ""; position: absolute; inset: auto 0 0; height: 30vh; pointer-events: none;
   background: linear-gradient(rgb(11 16 18 / 0), var(--ground));
 }
-.has-scene .panel { position: relative; z-index: 1; display: flex; align-items: center; min-height: 150vh; min-height: 150svh; padding: 0; }
-.has-scene .panel.hero { min-height: 100vh; min-height: 100svh; padding: 0; }
-.has-scene .panel .words { width: 44%; opacity: var(--near, 1); }
-.has-scene .story .panel:last-child { min-height: 125vh; min-height: 125svh; }
-/* A step is taller than the screen, so a link to it stops where its text is centred. */
-.has-scene .panel[id] { scroll-margin-top: -25vh; scroll-margin-top: -25svh; }
-.has-scene .story.short .panel.hero { min-height: 100vh; min-height: 100svh; }
+.has-scene .panel { position: relative; z-index: 1; padding-block: 17vh; padding-block: 17svh; }
+.has-scene .panel.hero { display: flex; align-items: center; min-height: 100vh; min-height: 100svh; padding-block: 6rem 3rem; }
+.hero .words { max-width: 48rem; }
+.hero .words h1 { max-width: 15ch; font-size: clamp(2.75rem, 6.4vw, 5.25rem); }
+.hero .words h1:has(.lettering) { max-width: min(46rem, 100vh); }
+.hero > div:first-child .words > p { max-width: 38rem; font-size: clamp(1.1875rem, 1.7vw, 1.375rem); line-height: 1.5; color: var(--ink); }
+/* Each step is a solid sheet: what it is on the left, what it means on the right. */
+.has-scene .story li .words {
+  max-width: none; display: grid; grid-template: repeat(6, auto) 1fr / minmax(0, 5fr) minmax(0, 7fr); column-gap: clamp(2rem, 5vw, 4.5rem);
+  padding: clamp(1.5rem, 4vw, 3.5rem); background: var(--raised); border: 1px solid var(--line); border-radius: 1.25rem;
+}
+.story li .words > * { grid-column: 2; justify-self: start; }
+.story li .words > :is(h2, h3) { grid-area: 1 / 1 / -1 / 2; }
+.story li .words > p { max-width: 34rem; font-size: clamp(1.1875rem, 1.7vw, 1.375rem); line-height: 1.5; color: var(--ink); }
+.has-scene .story li .words > p:nth-child(2) { margin-top: 0.35rem; }
+.has-scene .story li .words > dl { justify-self: stretch; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1.5rem 2rem; font-size: 1.125rem; line-height: 1.5; }
 
 .verdicts .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: center; }
 
 @media (max-width: 52rem) {
   .verdicts .wrap { grid-template-columns: minmax(0, 1fr); }
-  .words > p { font-size: 1.0625rem; }
-  /* On a phone the backing travels with the text, so it never covers the picture above it. */
   .has-scene .view { background-image: var(--tall); background-position: 50%; }
   .view img { object-position: 50%; }
-  .has-scene .track::after { display: none; }
-  .has-scene .panel::before { content: ""; position: absolute; z-index: -1; inset: 30% 0 0; background: linear-gradient(rgb(11 16 18 / 0), rgb(11 16 18 / 0.86) 30%, rgb(11 16 18 / 0.86) 80%, rgb(11 16 18 / 0)); }
-  .has-scene .panel.hero::before { inset: 0; background: linear-gradient(rgb(11 16 18 / 0.86) 50%, rgb(11 16 18 / 0) 68%); }
+  .has-scene .track::after { background: rgb(11 16 18 / 0.72); }
   .has-scene .story::before { display: none; }
-  .has-scene .panel { align-items: flex-end; }
-  .has-scene .panel .words { width: 100%; padding-bottom: 32vh; }
-  .has-scene .story .panel:last-child .words { padding-bottom: 20vh; }
-  .has-scene .panel.hero { align-items: flex-start; }
-  .has-scene .panel.hero .words { padding: 7rem 0 0; }
+  .has-scene .panel { padding-block: 12vh; padding-block: 12svh; }
+  .has-scene .panel.hero { align-items: flex-start; padding-block: 7rem 3rem; }
+  .has-scene .story li .words { display: block; }
+  .has-scene .story li .words > p:nth-child(2) { margin-top: 1rem; }
   .js .menu { display: block; margin-left: auto; padding: 0.45rem 1rem; background: var(--raised); color: var(--ink); border: 1px solid var(--line); border-radius: 0.5rem; font: 500 1rem/1.5 "Geist", sans-serif; cursor: pointer; }
   .js .top nav { display: none; }
   .js .top { flex-wrap: wrap; row-gap: 0.75rem; }
   .js .top.open nav { display: grid; width: 100%; margin: 0; gap: 0; }
   .js .top.open nav a { padding: 0.65rem 0; }
-  .words dl { gap: 0.6rem; margin-top: 1rem; font-size: 0.9375rem; line-height: 1.45; }
 }
 @media (prefers-reduced-motion: reduce) {
   .view canvas { transition: none; }
