@@ -1,6 +1,7 @@
 // Downloads the scanned materials, objects and lighting from Poly Haven (all CC0) and packs them
 // for the web into ../site/3d. Run with `npm run assets`; the results are committed.
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -28,14 +29,21 @@ const OBJECTS = {
 };
 const LIGHTING = ["night_bridge", "abandoned_workshop_02"];
 
-async function download(url, file) {
+// `name` can come from the API, so it must stay inside `folder`, and the bytes must match the listed hash.
+async function download({ url, md5 }, folder, name) {
+  const root = path.resolve(RAW, folder), file = path.resolve(root, name);
+  if (!file.startsWith(root + path.sep)) throw new Error(`file name leaves its folder: ${name}`);
+  const { protocol, hostname } = new URL(url);
+  if (protocol !== "https:" || hostname !== "dl.polyhaven.org") throw new Error(`unexpected download address: ${url}`);
   if (fs.existsSync(file)) return file;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   for (let tries = 3; ; ) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(45000) });
       if (!response.ok) throw new Error(`${response.status} for ${url}`);
-      fs.writeFileSync(file, Buffer.from(await response.arrayBuffer()));
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (createHash("md5").update(bytes).digest("hex") !== md5) throw new Error(`wrong hash for ${url}`);
+      fs.writeFileSync(file, bytes);
       return file;
     } catch (error) {
       if (!--tries) throw error;
@@ -47,15 +55,15 @@ const listing = async (id) => (await fetch(`https://api.polyhaven.com/files/${id
 async function material(id, size) {
   const files = await listing(id);
   for (const [key, short] of [["Diffuse", "diff"], ["nor_gl", "nor"], ["arm", "arm"]]) {
-    const raw = await download(files[key]["1k"].jpg.url, `${RAW}/tex/${id}_${short}.jpg`);
+    const raw = await download(files[key]["1k"].jpg, "tex", `${id}_${short}.jpg`);
     await sharp(raw).resize(size).webp({ quality: short === "nor" ? 86 : 76 }).toFile(`${OUT}/${id}_${short}.webp`);
   }
 }
 
 async function object(id, [size, keep]) {
-  const { url, include } = (await listing(id)).gltf["1k"].gltf;
-  const raw = await download(url, `${RAW}/mod/${id}/${id}.gltf`);
-  for (const [name, file] of Object.entries(include)) await download(file.url, `${RAW}/mod/${id}/${name}`);
+  const gltf = (await listing(id)).gltf["1k"].gltf;
+  const raw = await download(gltf, `mod/${id}`, `${id}.gltf`);
+  for (const [name, file] of Object.entries(gltf.include)) await download(file, `mod/${id}`, name);
   await run(process.execPath, [
     CLI, "optimize", raw, `${OUT}/${id}.glb`,
     "--compress", "meshopt", "--texture-compress", "webp", "--texture-size", String(size),
@@ -66,7 +74,7 @@ async function object(id, [size, keep]) {
 
 // Reflections are blurred anyway, so a quarter of the pixels is plenty.
 async function lighting(id) {
-  const raw = await download((await listing(id)).hdri["1k"].hdr.url, `${RAW}/hdr/${id}.hdr`);
+  const raw = await download((await listing(id)).hdri["1k"].hdr, "hdr", `${id}.hdr`);
   const bytes = fs.readFileSync(raw);
   const loader = new HDRLoader().setDataType(FloatType);
   const { width, height, data } = loader.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
