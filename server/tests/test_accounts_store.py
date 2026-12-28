@@ -135,3 +135,19 @@ def test_reset_password_does_nothing_if_another_reset_came_first():
 
     assert _reset(store, "2026-01-01") is False
     assert len(client.calls) == 1
+
+
+def test_a_refresh_token_is_stored_with_the_reset_it_was_issued_under():
+    store, client = _store()
+
+    store.save_refresh_token(
+        user_id="usr_1",
+        family_id="fam_1",
+        token_hash="h",
+        expires_at="2026-02-01",
+        user_sessions_revoked_at="2026-01-01",
+    )
+
+    table, payload = client.calls[0]
+    assert table == "refresh_token"
+    assert payload["user_sessions_revoked_at"] == "2026-01-01"

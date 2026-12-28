@@ -1071,3 +1071,17 @@ def test_a_token_issued_while_a_reset_is_landing_does_not_outlive_it(client, env
     response = client.get("/me", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 401
+
+
+def test_a_refresh_token_issued_while_a_reset_is_landing_does_not_outlive_it(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    user = store.find_user_by_email(email="alice@example.com")
+    token = _login(client, client="sdk").json()["refresh_token"]
+    # The reset took its timestamp before this login, and its write landed afterwards. It hasn't
+    # reached the refresh tokens yet, so this one still looks live and newer than the reset.
+    store.users[user["id"]]["sessions_revoked_at"] = _hours_ago(1)
+
+    response = client.post("/auth/refresh", json={"refresh_token": token})
+
+    assert response.status_code == 401

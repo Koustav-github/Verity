@@ -109,7 +109,9 @@ class FakeAccountStore:
             ):
                 row["used_at"] = _now()
 
-    def save_refresh_token(self, *, user_id, family_id, token_hash, expires_at):
+    def save_refresh_token(
+        self, *, user_id, family_id, token_hash, expires_at, user_sessions_revoked_at
+    ):
         token_id = f"rt_{uuid.uuid4().hex}"
         self.refresh_tokens[token_id] = {
             "id": token_id,
@@ -118,6 +120,7 @@ class FakeAccountStore:
             "token_hash": token_hash,
             "expires_at": expires_at,
             "revoked_at": None,
+            "user_sessions_revoked_at": user_sessions_revoked_at,
             "created_at": _now(),
         }
 

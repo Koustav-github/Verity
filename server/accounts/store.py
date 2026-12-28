@@ -63,8 +63,7 @@ class SupabaseAccountStore:
             query = query.eq("sessions_revoked_at", last_reset)
         if not query.execute().data:
             return False
-        # After the stamp: a refresh that inserts later sees it when it re-checks, and one that
-        # inserted earlier is caught here.
+        # Already dead, since they no longer match the stamp. This keeps the rows honest.
         self.client.table("refresh_token").update({"revoked_at": now}).eq("user_id", user_id).is_(
             "revoked_at", "null"
         ).execute()
@@ -119,7 +118,9 @@ class SupabaseAccountStore:
             "purpose", "reset"
         ).is_("used_at", "null").execute()
 
-    def save_refresh_token(self, *, user_id, family_id, token_hash, expires_at):
+    def save_refresh_token(
+        self, *, user_id, family_id, token_hash, expires_at, user_sessions_revoked_at
+    ):
         self.client.table("refresh_token").insert(
             {
                 "id": f"rt_{uuid.uuid4().hex}",
@@ -127,6 +128,7 @@ class SupabaseAccountStore:
                 "family_id": family_id,
                 "token_hash": token_hash,
                 "expires_at": expires_at,
+                "user_sessions_revoked_at": user_sessions_revoked_at,
             }
         ).execute()
 

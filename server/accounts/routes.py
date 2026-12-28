@@ -209,6 +209,7 @@ def _session_response(accounts, response, user, *, ended, family_id=None, client
         family_id=family_id,
         token_hash=token_hash,
         expires_at=_from_now(days=REFRESH_TOKEN_DAYS),
+        user_sessions_revoked_at=user.get("sessions_revoked_at"),
     )
     # These writes can't share a transaction, so a password reset could land between the caller's
     # checks and the insert just made, and "every session ends here" would miss this one.
@@ -419,9 +420,9 @@ def refresh(
     user = accounts.find_user(user_id=token["user_id"])
     if user is None:
         raise expired
-    # Compared against the stamp rather than relying on revoked_at, because the copy of the
-    # token read above may predate a reset that has since landed.
-    if security.issued_before_reset(user, datetime.fromisoformat(token["created_at"])):
+    # Matched against the reset it was issued under rather than relying on revoked_at, because the
+    # copy of the token read above may predate a reset that has since landed.
+    if token.get("user_sessions_revoked_at") != user.get("sessions_revoked_at"):
         raise expired
 
     if token["revoked_at"] is not None:

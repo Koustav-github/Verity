@@ -356,9 +356,11 @@ reusable link isn't tied to a person.
 `created_at`
 
 ### `refresh_token`
-`id` (`rt_…`) · `user_id` · `family_id` · `token_hash` · `expires_at` · `revoked_at` · `created_at`.
+`id` (`rt_…`) · `user_id` · `family_id` · `token_hash` · `expires_at` · `revoked_at` ·
+`user_sessions_revoked_at` · `created_at`.
 Rotated on every use. Reusing a rotated token revokes its family, after a 10-second grace for two
-callers racing a rotation.
+callers racing a rotation. `user_sessions_revoked_at` is the password reset it was issued under; a
+later reset ends it by no longer matching the user.
 
 ### `email_token`
 `id` (`et_…`) · `user_id` · `purpose` (`verify` or `reset`) · `token_hash` · `expires_at` · `used_at`
