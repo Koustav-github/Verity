@@ -58,11 +58,10 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .top nav a, .contents a { border-radius: 2rem; text-decoration: none; transition: color 160ms, scale 200ms; }
 .top nav a { padding: 0.45rem 0.75rem; }
 .top nav a:active, .contents a:active { scale: 0.93; }
-.top nav a[aria-current], .top nav a.lit { background: var(--teal); color: var(--ground); }
-/* page.js adds the pill, which then takes over from the link's own background. */
-.top nav.glides a, .top nav.glides a.lit { background: none; }
-.top nav.glides a:not(.lit) { color: var(--ink); }
-.pill { position: absolute; z-index: -1; left: 0; top: 0; border-radius: 2rem; opacity: 0; background: var(--teal); box-shadow: 0 0.25rem 1rem rgb(95 211 184 / 0.3); pointer-events: none; transition: translate 460ms cubic-bezier(0.3, 1.5, 0.5, 1), width 460ms cubic-bezier(0.3, 1.35, 0.5, 1), height 460ms, opacity 160ms; }
+.top nav a[aria-current] { box-shadow: inset 0 0 0 2px var(--teal); }
+/* page.js adds the pill, which then takes over from the link's own outline. */
+.top nav.glides a { box-shadow: none; }
+.pill { position: absolute; z-index: -1; left: 0; top: 0; border-radius: 2rem; opacity: 0; box-shadow: inset 0 0 0 2px var(--teal), 0 0 0.9rem rgb(95 211 184 / 0.22); pointer-events: none; transition: translate 460ms cubic-bezier(0.3, 1.5, 0.5, 1), width 460ms cubic-bezier(0.3, 1.35, 0.5, 1), height 460ms, opacity 160ms; }
 .pill.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .pill, .brand img, .top nav a, .contents a { transition: none; } .brand:hover img { rotate: none; } }
 
