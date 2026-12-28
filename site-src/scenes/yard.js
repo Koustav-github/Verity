@@ -1,5 +1,6 @@
 // Home: a freight yard after rain. The model is scanned, pressed, craned onto the rack beside its
 // earlier versions, then craned to the container, which closes and keeps watch.
+import { perform } from "../perform.js";
 import {
   CylinderGeometry, DirectionalLight, DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PlaneGeometry, ShaderMaterial, AdditiveBlending, Color, TorusGeometry, Vector3,
@@ -10,7 +11,7 @@ import { box, createStage, fuse, lamp, mesh, metres, object, scanned, specks, we
 
 const { lerp, smoothstep: during } = MathUtils;
 
-export const createYard = (canvas) => createStage(canvas, {
+perform((view) => createStage(view, {
   lighting: "night_bridge", ambience: 0.5, sky: 0x0b1215, haze: 0.052, exposure: 1.25, bloom: 0.32,
   ground: { scan: "concrete_floor_worn_001", size: 3.2, puddles: 0.56, tint: 0x8d9391 },
   shots: [
@@ -215,4 +216,4 @@ export const createYard = (canvas) => createStage(canvas, {
       teal.intensity = t < 2 ? lit * 4 : shut * (0.8 + pulse * 11);
     };
   },
-});
+}));

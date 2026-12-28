@@ -1,5 +1,6 @@
 // Training: the live model corrodes as the world moves on, an alarm lamp turns, and a new one is
 // cast red-hot, cools and takes its place. The rust and the heat are both noise in the shader.
+import { perform } from "../perform.js";
 import { CylinderGeometry, DirectionalLight, MathUtils, MeshStandardMaterial, PointLight } from "three";
 import { BLOCK, buildBlock } from "../parts.js";
 import { drift } from "../noise.js";
@@ -7,7 +8,7 @@ import { box, createStage, lamp, mesh, metres, object, scanned, specks, weather 
 
 const { lerp, smoothstep: during } = MathUtils;
 
-export const createForge = (canvas) => createStage(canvas, {
+perform((view) => createStage(view, {
   lighting: "abandoned_workshop_02", ambience: 0.3, sky: 0x0e0d0c, haze: 0.07, exposure: 1.25, bloom: 0.42,
   ground: { scan: "concrete_floor_worn_001", size: 2.8, puddles: 0.4, tint: 0x7d7a76 },
   shots: [
@@ -105,4 +106,4 @@ export const createForge = (canvas) => createStage(canvas, {
       second.set(during(t, 4.3, 4.9));
     };
   },
-});
+}));

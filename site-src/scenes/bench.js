@@ -1,5 +1,6 @@
 // Model types: one workbench, and a real object for each kind of model. Drawers for rows and
 // columns, a camera for images, books for documents, chess for a series of moves.
+import { perform } from "../perform.js";
 import { MathUtils, MeshStandardMaterial, PlaneGeometry, PointLight, Mesh, ShaderMaterial, AdditiveBlending } from "three";
 import { drift, NOISE, noiseMap } from "../noise.js";
 import { box, createStage, lamp, mesh, object, scanned, specks, weather } from "../stage.js";
@@ -7,7 +8,7 @@ import { box, createStage, lamp, mesh, object, scanned, specks, weather } from "
 const { lerp, smoothstep: during } = MathUtils;
 const GAP = 3.2;
 
-export const createBench = (canvas) => createStage(canvas, {
+perform((view) => createStage(view, {
   lighting: "abandoned_workshop_02", ambience: 0.34, sky: 0x0d0f10, haze: 0.075, exposure: 1.25, bloom: 0.28,
   shots: [
     [[-2.6, 0.92, 1.95], [1.2, 0.36, -0.05], 1.25],
@@ -126,4 +127,4 @@ export const createBench = (canvas) => createStage(canvas, {
       fill.intensity = 0.55;
     };
   },
-});
+}));

@@ -1,5 +1,6 @@
 // Roadmap: a wet road at night. The lamps are lit as far as the work has got, a barrier stands
 // before the launch, and what comes later is still in the fog.
+import { perform } from "../perform.js";
 import { DirectionalLight, Group, MathUtils, MeshStandardMaterial, PointLight, SphereGeometry } from "three";
 import { buildContainer } from "../parts.js";
 import { drift, random } from "../noise.js";
@@ -11,7 +12,7 @@ const AT = [-1.05, 0.66, 2.32]; // the barrier blocks, left to right
 // The scroll position at which each lamp comes on.
 const LIT = [-1, 0.45, 1.35, 1.75, 2.45, 3.3, 3.7];
 
-export const createRoad = (canvas) => createStage(canvas, {
+perform((view) => createStage(view, {
   lighting: "night_bridge", ambience: 0.6, sky: 0x0a1014, haze: 0.05, exposure: 1.3, bloom: 0.5,
   ground: { scan: "asphalt_02", size: 2.6, puddles: 0.52, tint: 0x7f8587 },
   shots: [
@@ -122,4 +123,4 @@ export const createRoad = (canvas) => createStage(canvas, {
       container.tube.emissiveIntensity = 0;
     };
   },
-});
+}));

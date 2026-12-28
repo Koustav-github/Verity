@@ -4,7 +4,7 @@ import {
   AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, DoubleSide,
   EquirectangularReflectionMapping, FogExp2, Group, HalfFloatType, MathUtils, Matrix4, Mesh, MeshStandardMaterial,
   NoColorSpace, NoToneMapping, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, RepeatWrapping, Scene,
-  ShaderChunk, ShaderMaterial, SpotLight, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  ShaderChunk, ShaderMaterial, SpotLight, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
@@ -45,11 +45,18 @@ ShaderChunk.fog_fragment = `#ifdef USE_FOG
 #endif`;
 
 /* Loading */
-const textures = new TextureLoader();
 const fetched = new Map();
+// Decoded off the drawing thread, and turned the way up that WebGL expects.
+async function picture(url) {
+  const blob = await (await fetch(url)).blob();
+  const texture = new Texture(await createImageBitmap(blob, { imageOrientation: "flipY", colorSpaceConversion: "none", premultiplyAlpha: "none" }));
+  texture.flipY = false;
+  texture.needsUpdate = true;
+  return texture;
+}
 // Copies share one image, so each scan goes to the graphics card once however many parts use it.
 async function scan(name, space) {
-  if (!fetched.has(name)) fetched.set(name, textures.loadAsync(`${FILES}${name}.webp`));
+  if (!fetched.has(name)) fetched.set(name, picture(`${FILES}${name}.webp`));
   const copy = (await fetched.get(name)).clone();
   copy.colorSpace = space;
   copy.wrapS = copy.wrapT = RepeatWrapping;
@@ -146,9 +153,7 @@ export function fuse(group) {
 }
 
 export function drawn(w, h, draw) {
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
+  const canvas = new OffscreenCanvas(w, h);
   draw(canvas.getContext("2d"), w, h);
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
@@ -361,8 +366,9 @@ const FILM = {
 
 /** `build(stage)` fills the scene and returns `pose(t, time, { from, at })`, which moves everything
  *  to scroll position `t`. `shots` is a camera position, target and phone distance for each step. */
-export async function createStage(canvas, { lighting, ambience = 0.35, sky = 0x0a1013, haze = 0.05, ground, shots, exposure = 1, bloom = 0.35, build }) {
-  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+/** `view` holds the canvas and its size on the page, kept up to date by perform.js. */
+export async function createStage(view, { lighting, ambience = 0.35, sky = 0x0a1013, haze = 0.05, ground, shots, exposure = 1, bloom = 0.35, build }) {
+  const renderer = new WebGLRenderer({ canvas: view.canvas, antialias: false, powerPreference: "high-performance" });
   renderer.toneMapping = NoToneMapping;
   // Asking each shader whether it compiled makes the browser wait for it.
   renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has("debug");
@@ -450,11 +456,11 @@ export async function createStage(canvas, { lighting, ambience = 0.35, sky = 0x0
   let level = 3;
   let odd = false, slow = 0, frames = 0, size = [0, 0], phone = false;
   function resize(force) {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const w = view.width, h = view.height;
     if (!w || !h || (!force && w === size[0] && h === size[1])) return;
     size = [w, h];
     phone = w < 832;
-    const q = LEVELS[level], ratio = Math.min(devicePixelRatio, 2, Math.sqrt((q.pixels * 1e6) / (w * h)));
+    const q = LEVELS[level], ratio = Math.min(view.ratio, 2, Math.sqrt((q.pixels * 1e6) / (w * h)));
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     composer.setPixelRatio(ratio);
@@ -538,7 +544,7 @@ export async function createStage(canvas, { lighting, ambience = 0.35, sky = 0x0
   const gl = renderer.getContext(), pixel = new Uint8Array(4);
   const timed = () => {
     const began = performance.now();
-    stage.render(Math.min(1, keys.length - 1), Infinity, 3);
+    stage.render(Math.min(1, keys.length - 1), Infinity, 30);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // waits for the graphics card
     return performance.now() - began;
   };

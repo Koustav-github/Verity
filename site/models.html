@@ -10,10 +10,11 @@
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#0b1012">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="preload" href="/fonts/plex-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
+<script>document.documentElement.classList.add("has-scene")</script>
 </head>
 <body>
 <header class="wrap top">
@@ -29,8 +30,11 @@
 </header>
 
 <main>
-  <section class="story">
-    <div class="track" aria-hidden="true"><canvas></canvas></div>
+  <section class="story" data-scene="bench">
+    <div class="track" aria-hidden="true"><div class="view" style="--wide: url(data:image/webp;base64,UklGRnwAAABXRUJQVlA4IHAAAAAwBQCdASowABQAPu1qqk4ppqOiMBqoATAdiWMAw3BpX7UilpQhDHwuzhSUHTVNCWqSWAD+8qFmB1Xje9lrBEvtEkRWN8+kLdU3aNiWKGeehkC9+oGnrlF9Pw4oSgtcCFDbIWk/WV6CB24Dso1GQ9gA); --tall: url(data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAwCdASoQABQAPu1orU2ppqSiMAgBMB2JZQABHo1uZbtEWsEbRwAA/vaNs6q+2U32eUeb913vRPpBtWeV/G2/MigHkXck3qZt7AAA)">
+      <picture><source media="(max-width: 52rem)" srcset="/3d/models-tall.webp"><img src="/3d/models-wide.webp" alt="" fetchpriority="high"></picture>
+      <canvas></canvas>
+    </div></div>
     <div class="panel hero"><div class="wrap"><div class="words">
       <h1>Different models need different tests</h1>
       <p>Accuracy tells you a lot about a churn model and very little about a chatbot. Verity works out what kind of model it has, then chooses the checks to match. We’re finishing one kind properly before starting the next.</p>
@@ -86,6 +90,6 @@
 </main>
 
 <footer><div class="wrap"><span>Verity, built by Koustav Manna</span><span><a href="/credits.html">Credits</a> &nbsp; <a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></span></div></footer>
-<script type="module" src="/js/models.js"></script>
+<script type="module" src="/js/story.js"></script>
 </body>
 </html>

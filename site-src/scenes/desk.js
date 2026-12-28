@@ -1,4 +1,5 @@
-// Docs: somebody's desk, late. The lamp flickers on, the laptop opens and the first upload runs.
+// Docs: somebody's desk, late. The lamp flickers, the laptop opens and the first upload runs.
+import { perform } from "../perform.js";
 import { Group, MathUtils, MeshBasicMaterial, PlaneGeometry, PointLight, Mesh, CanvasTexture, SRGBColorSpace } from "three";
 import { drift } from "../noise.js";
 import { box, createStage, lamp, object, scanned, specks, weather } from "../stage.js";
@@ -9,7 +10,7 @@ const LINES = [
   ["$ python train.py", "#e9efec"], ["identified   classifier", "#93a39d"], ["evaluated    pass", "#6fe3c2"], ["status       production", "#6fe3c2"],
 ];
 
-export const createDesk = (canvas) => createStage(canvas, {
+perform((view) => createStage(view, {
   lighting: "abandoned_workshop_02", ambience: 0.16, sky: 0x0c0f11, haze: 0.08, exposure: 1.3, bloom: 0.3,
   shots: [[[-0.62, 0.66, 1.75], [0.1, 0.2, -0.05], 1.55], [[-0.2, 0.42, 1.05], [0.06, 0.22, -0.1], 1.6]],
   async build({ scene }) {
@@ -29,9 +30,7 @@ export const createDesk = (canvas) => createStage(canvas, {
     books.position.set(-0.75, 0, -0.45);
     scene.add(laptop, lampModel, notebook, books);
 
-    const screen = document.createElement("canvas");
-    screen.width = 1024;
-    screen.height = 768;
+    const screen = new OffscreenCanvas(1024, 768);
     const ctx = screen.getContext("2d");
     const picture = new CanvasTexture(screen);
     picture.colorSpace = SRGBColorSpace;
@@ -68,11 +67,9 @@ export const createDesk = (canvas) => createStage(canvas, {
     const glass = new Mesh(new PlaneGeometry(0.445, 0.362), new MeshBasicMaterial({ map: picture, transparent: true }));
     glass.position.set(0, 0.2415, 0.0085);
     lid.add(glass);
-    let began = null;
-    return (t, time) => {
-      began ??= time;
-      const since = time - began;
-      const struck = since > 0.5 ? (since < 1.3 ? (drift(since * 18, 3) > -0.1 ? 1 : 0.08) : 1) : 0;
+    return (t, since) => {
+      const time = since;
+      const struck = since > 0.5 && since < 1.2 ? (drift(since * 18, 3) > -0.1 ? 1 : 0.3) : 1;
       light.set(struck * (0.98 + 0.02 * drift(time * 5, 2)));
       const open = during(since, 1.1, 2.6);
       lid.rotation.x = lerp(1.55, -0.12, open);
@@ -83,4 +80,4 @@ export const createDesk = (canvas) => createStage(canvas, {
       type(Math.floor(Math.max(0, since - 2.8) * 22));
     };
   },
-});
+}));

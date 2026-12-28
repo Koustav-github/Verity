@@ -1,3 +1,11 @@
+/* IBM Plex, under the SIL Open Font License. */
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url(/fonts/plex-mono-400.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-display: swap; src: url(/fonts/plex-mono-500.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: url(/fonts/plex-sans-400.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; font-display: swap; src: url(/fonts/plex-sans-400.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-display: swap; src: url(/fonts/plex-sans-400.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Sans Condensed"; font-weight: 700; font-display: swap; src: url(/fonts/plex-condensed-700.woff2) format("woff2"); }
+
 :root {
   color-scheme: dark;
   --ground: #0b1012;
@@ -83,7 +91,7 @@ td.bad { color: var(--red); font-weight: 600; }
 .code { background: var(--raised); padding-block: clamp(3.5rem, 8vw, 6rem); }
 .code .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: center; }
 .code p { margin-top: 1.25rem; color: var(--soft); }
-pre { margin: 0; overflow-x: auto; font: 400 1rem/1.75 "IBM Plex Mono", ui-monospace, monospace; }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 1rem/1.75 "IBM Plex Mono", ui-monospace, monospace; }
 pre b { font-weight: 500; color: var(--teal); }
 
 .steps { padding-block: clamp(4rem, 9vw, 7rem); }
@@ -176,7 +184,7 @@ html.lenis, html.lenis body { height: auto; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .story { position: relative; }
 .track { position: absolute; inset: 0; pointer-events: none; }
-.track canvas { display: none; }
+.view { display: none; }
 .story ol { list-style: none; margin: 0; padding: 0; }
 .panel { padding-block: 1.75rem; }
 .panel.hero { display: block; padding-block: clamp(2rem, 6vw, 5rem); }
@@ -190,12 +198,17 @@ html.lenis, html.lenis body { height: auto; }
 
 /* The header sits over the picture. */
 .has-scene .top { position: absolute; inset: 0 0 auto; z-index: 3; }
-.has-scene .top::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw) -2rem; background: linear-gradient(rgb(11 16 18 / 0.85), rgb(11 16 18 / 0)); }
-.has-scene .track canvas {
-  display: block; position: sticky; top: 0; width: 100%; height: 100vh; height: 100svh;
-  opacity: 0; transition: opacity 1200ms ease-out;
+.has-scene .story::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 8rem; pointer-events: none; background: linear-gradient(rgb(11 16 18 / 0.85), rgb(11 16 18 / 0)); }
+/* First a tiny blurred copy that comes with the page, then the still picture, then the live scene.
+   The scene centres its subject 70% across, so cropping there keeps all three lined up. */
+.has-scene .view {
+  display: block; position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden;
+  background: var(--wide) 70% 50% / cover;
 }
-.has-scene .track canvas.ready { opacity: 1; }
+.view img, .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.view img { object-fit: cover; object-position: 70% 50%; }
+.view canvas { opacity: 0; transition: opacity 700ms ease-out; }
+.view canvas.ready { opacity: 1; }
 /* Keeps text readable whatever the scene does behind it. */
 .has-scene .track::after {
   content: ""; position: absolute; inset: 0;
@@ -220,10 +233,12 @@ html.lenis, html.lenis body { height: auto; }
   .verdicts .wrap { grid-template-columns: minmax(0, 1fr); }
   .words > p { font-size: 1.0625rem; }
   /* On a phone the backing travels with the text, so it never covers the picture above it. */
+  .has-scene .view { background-image: var(--tall); background-position: 50%; }
+  .view img { object-position: 50%; }
   .has-scene .track::after { display: none; }
   .has-scene .panel::before { content: ""; position: absolute; z-index: -1; inset: 30% 0 0; background: linear-gradient(rgb(11 16 18 / 0), rgb(11 16 18 / 0.86) 30%, rgb(11 16 18 / 0.86) 80%, rgb(11 16 18 / 0)); }
   .has-scene .panel.hero::before { inset: 0; background: linear-gradient(rgb(11 16 18 / 0.86) 50%, rgb(11 16 18 / 0) 68%); }
-  .has-scene .top::before { display: none; }
+  .has-scene .story::before { display: none; }
   .has-scene .panel { align-items: flex-end; }
   .has-scene .panel .words { width: 100%; padding-bottom: 32vh; }
   .has-scene .story .panel:last-child .words { padding-bottom: 20vh; }
@@ -232,7 +247,11 @@ html.lenis, html.lenis body { height: auto; }
   .words dl { gap: 0.6rem; margin-top: 1rem; font-size: 0.9375rem; line-height: 1.45; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .has-scene .track canvas { transition: none; }
+  .view canvas { transition: none; }
+}
+/* The old page stays up until the next one has something to show. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
 }
 
 /* Docs */
@@ -253,7 +272,7 @@ html.lenis, html.lenis body { height: auto; }
 .guide a { color: var(--teal); }
 .guide code { font: 400 0.92em "IBM Plex Mono", ui-monospace, monospace; color: var(--ink); overflow-wrap: anywhere; }
 .guide pre { margin-top: 1.25rem; padding: 1.1rem 1.25rem; background: var(--raised); border: 1px solid var(--line); border-radius: 0.6rem; font-size: 0.9375rem; line-height: 1.7; }
-.guide pre code { font-size: 1em; overflow-wrap: normal; }
+.guide pre code { font-size: 1em; }
 .guide pre i { font-style: normal; color: var(--soft); }
 .sample { position: relative; }
 .copy { position: absolute; top: 0.6rem; right: 0.6rem; padding: 0.25rem 0.7rem; background: var(--line); color: var(--ink); border: 0; border-radius: 0.4rem; font: 500 0.875rem/1.5 "IBM Plex Sans", sans-serif; cursor: pointer; }

@@ -10,10 +10,11 @@
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#0b1012">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="preload" href="/fonts/plex-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
+<script>document.documentElement.classList.add("has-scene")</script>
 </head>
 <body>
 <header class="wrap top">
@@ -29,8 +30,11 @@
 </header>
 
 <main>
-  <section class="story short">
-    <div class="track" aria-hidden="true"><canvas></canvas></div>
+  <section class="story short" data-scene="desk">
+    <div class="track" aria-hidden="true"><div class="view" style="--wide: url(data:image/webp;base64,UklGRogAAABXRUJQVlA4IHwAAACQBACdASowABQAPtlSo02oJCMiOrmYAQAbCWUAwoBmUjfb5UJlK1SK9EoUkAAA/vRhBLGOjOl0BWsc6Vsl37BndtIWh1U/vQo4zxT529me/SV3J7VXFGllS2GXEOcFaRSBCL4MhZxiZCxW1Gefu9l4LaeU9b7tPl/DgAAA); --tall: url(data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAABwAwCdASoQABQALrV2u12jqampiYC0SzgGFAId+9rIFMaz8gAA/vQglI2yGGr9A5iSthAcbW391K+IveWrIndngAA=)">
+      <picture><source media="(max-width: 52rem)" srcset="/3d/docs-tall.webp"><img src="/3d/docs-wide.webp" alt="" fetchpriority="high"></picture>
+      <canvas></canvas>
+    </div></div>
     <div class="panel hero"><div class="wrap"><div class="words">
       <h1>From notebook to live model</h1>
       <p>This guide takes you through all of it: your account, your first upload, reading the result, deploying, asking for predictions and getting alerts.</p>
@@ -364,6 +368,6 @@ function mark() {
 addEventListener("scroll", mark, { passive: true });
 mark();
 </script>
-<script type="module" src="/js/docs.js"></script>
+<script type="module" src="/js/story.js"></script>
 </body>
 </html>
