@@ -36,10 +36,18 @@ p { margin: 0; max-width: 62ch; }
 a { color: inherit; text-underline-offset: 0.2em; }
 :focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
 
-/* Stays at the top of the screen while the page scrolls under it. */
-.top { position: fixed; inset: 0 0 auto; z-index: 10; display: flex; align-items: center; gap: 1.5rem; padding-block: 0.9rem; }
-.top::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw); background: var(--ground); border-bottom: 1px solid var(--line); opacity: 0; transition: opacity 200ms; }
-.top.solid::before, .top.open::before { opacity: 1; }
+/* Frosted glass, for what floats over the page. */
+:root { --glass: rgb(150 184 180 / 0.13); --frost: blur(16px) saturate(1.7) brightness(1.25); --rim: inset 0 0 0 1px rgb(235 241 238 / 0.13), inset 0 1px 0 rgb(235 241 238 / 0.14); }
+@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--raised); --frost: none; } }
+
+/* Stays at the top of the screen while the page scrolls under it. Its contents line up with the page's. */
+.top { position: fixed; inset: 0.75rem 0 auto; z-index: 10; width: min(100% - 1rem, 71.5rem); display: flex; align-items: center; gap: 1.5rem; padding: 0.55rem 0.75rem; }
+@media (min-width: 76rem) { .top { width: 72.5rem; padding-inline: 1.25rem; } }
+.top::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 1.25rem; background: var(--glass); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: var(--rim), 0 0.75rem 2rem rgb(0 0 0 / 0.28); transition: background-color 200ms; }
+/* A little denser over text, so the links stay easy to read. */
+.top.solid::before { --frost: blur(18px) saturate(1.5); background: rgb(34 47 51 / 0.74); }
+.top.open::before { background: rgb(32 44 48 / 0.88); }
+@media (prefers-reduced-transparency: reduce) { .top.solid::before, .top.open::before { background: var(--raised); } }
 .menu { display: none; }
 .brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; font-size: 1.25rem; text-decoration: none; }
 .brand img { height: 2.75rem; width: auto; }
@@ -205,7 +213,7 @@ h1:has(.lettering), .hero .words h1:has(.lettering), .page-head h1:has(.letterin
 .words dd { margin: 0.1rem 0 0; color: var(--soft); max-width: 48ch; }
 
 /* Without a scene behind it, the page starts below the header. */
-html:not(.has-scene) main { padding-top: 4.5rem; }
+html:not(.has-scene) main { padding-top: 5.5rem; }
 .has-scene .story::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 8rem; pointer-events: none; background: linear-gradient(rgb(11 16 18 / 0.85), rgb(11 16 18 / 0)); }
 /* First a tiny blurred copy that comes with the page, then the still picture, then the live scene.
    The scene centres its subject 70% across, so cropping there keeps all three lined up. */
@@ -270,14 +278,14 @@ html:not(.has-scene) main { padding-top: 4.5rem; }
 }
 
 /* Docs */
-.docs { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: clamp(2rem, 6vw, 5rem); padding-block: clamp(2.5rem, 6vw, 4.5rem) clamp(4rem, 9vw, 7rem); }
-.contents { position: sticky; top: 6.5rem; align-self: start; max-height: calc(100vh - 8rem); overflow-y: auto; }
+.docs { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: clamp(2rem, 6vw, 5rem); padding-block: clamp(2.5rem, 6vw, 4.5rem) clamp(4rem, 9vw, 7rem); }
+.contents { position: sticky; top: 6.5rem; align-self: start; max-height: calc(100vh - 8rem); overflow-y: auto; padding: 0.75rem; border-radius: 1.25rem; background: var(--glass); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: var(--rim); }
 .contents ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
 .contents a { display: block; padding: 0.3rem 0.75rem; border-radius: 0.4rem; color: var(--soft); text-decoration: none; }
 .contents a:hover { color: var(--ink); }
-.contents a[aria-current] { background: var(--raised); color: var(--ink); font-weight: 500; }
+.contents a[aria-current] { background: rgb(235 241 238 / 0.1); color: var(--ink); font-weight: 500; }
 .guide > section { scroll-margin-top: 6.5rem; }
-.pilot { scroll-margin-top: 4.5rem; }
+.pilot { scroll-margin-top: 5.5rem; }
 .guide > section + section { margin-top: clamp(3.5rem, 7vw, 5rem); }
 .guide h3 { margin-top: 2.25rem; }
 .guide p, .guide li { max-width: 68ch; }
