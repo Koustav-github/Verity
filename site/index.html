@@ -28,16 +28,32 @@
 </header>
 
 <main id="top">
-  <section class="wrap hero">
-    <div>
+  <section class="story">
+    <div class="track" aria-hidden="true"><canvas id="yard"></canvas></div>
+    <div class="panel hero"><div class="wrap"><div class="words">
       <h1>Your model is trained. Let’s get it live.</h1>
       <p>Verity tests your model, keeps every version, serves it from its own container and tells you when it starts getting worse. You don’t have to write a Dockerfile.</p>
       <div class="actions">
         <a class="button" href="#pilot">Become a pilot team</a>
         <a href="#how">See how it works</a>
       </div>
-    </div>
+    </div></div></div>
+    <h2 class="visually-hidden">What happens to your model</h2>
+    <ol>
+      <li class="panel" id="how"><div class="wrap"><div class="words"><h3>Verity identifies it</h3><p>It reads the framework, the task and the inputs the model expects, so you don’t fill in a form.</p></div></div></li>
+      <li class="panel"><div class="wrap"><div class="words"><h3>It has to pass</h3><p>Verity picks measures that suit the task and scores the model on your test data. Speed and memory count as well as accuracy.</p></div></div></li>
+      <li class="panel"><div class="wrap"><div class="words"><h3>The version is recorded</h3><p>A version that passes is promoted, with its scores kept beside it. One that fails is held back, and you can see which check it missed.</p></div></div></li>
+      <li class="panel"><div class="wrap"><div class="words"><h3>The owner deploys it</h3><p>One click builds a container with the library versions you trained with, and puts the model behind its own endpoint.</p></div></div></li>
+      <li class="panel"><div class="wrap"><div class="words"><h3>Verity keeps watching</h3><p>It tracks errors and response times as requests arrive. Send back the real outcomes and it checks accuracy too, then emails you if something slips.</p></div></div></li>
+    </ol>
+  </section>
 
+  <section class="verdicts section">
+    <div class="wrap">
+      <div>
+        <h2>A bad version doesn’t get through</h2>
+        <p>Switch between the two versions. One passes. The other looks fine on speed, but it’s wrong too often, so it never reaches production.</p>
+      </div>
     <div class="report">
       <div class="switch" role="group" aria-label="Example model version">
         <button type="button" data-v="pass" aria-pressed="true">Version 3</button>
@@ -59,6 +75,7 @@
       </div>
       <p class="note">Example of a customer churn model. Numbers are illustrative.</p>
     </div>
+    </div>
   </section>
 
   <section class="code">
@@ -79,16 +96,6 @@ verity.<b>assemble</b>(
     </div>
   </section>
 
-  <section class="wrap steps" id="how">
-    <h2>What happens to your model</h2>
-    <ol>
-      <li><h3>Verity identifies it</h3><p>It reads the framework, the task and the inputs the model expects, so you don’t fill in a form.</p></li>
-      <li><h3>It has to pass</h3><p>Verity picks measures that suit the task and scores the model on your test data. Speed and memory count as well as accuracy.</p></li>
-      <li><h3>The version is recorded</h3><p>A version that passes is promoted, with its scores kept beside it. One that fails is held back, and you can see which check it missed.</p></li>
-      <li><h3>The owner deploys it</h3><p>One click builds a container with the library versions you trained with, and puts the model behind its own endpoint.</p></li>
-      <li><h3>Verity keeps watching</h3><p>It tracks errors and response times as requests arrive. Send back the real outcomes and it checks accuracy too, then emails you if something slips.</p></li>
-    </ol>
-  </section>
 
   <section class="white section">
     <div class="wrap">
@@ -157,5 +164,6 @@ buttons.forEach((button) => button.addEventListener("click", () => {
   svg.classList.add("draw");
 }));
 </script>
+<script type="module" src="/js/home.js"></script>
 </body>
 </html>
