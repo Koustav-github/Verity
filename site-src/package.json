@@ -9,8 +9,6 @@
   },
   "dependencies": {
     "lenis": "^1.3.32",
-    "n8ao": "^2.1.2",
-    "postprocessing": "^6.39.6",
     "three": "^0.187.0"
   },
   "devDependencies": {

@@ -9,7 +9,7 @@ import { box, createStage, lamp, mesh, metres, object, scanned, specks, weather 
 const { lerp, smoothstep: during } = MathUtils;
 
 perform((view) => createStage(view, {
-  lighting: "abandoned_workshop_02", ambience: 0.3, sky: 0x0e0d0c, haze: 0.07, exposure: 1.25, bloom: 0.42,
+  lighting: [0xa9b4b6, 0x3a2e24], ambience: 3.6, sky: 0x0e0d0c, haze: 0.07, exposure: 1.25, bloom: 0.42,
   ground: { scan: "concrete_floor_worn_001", size: 2.8, puddles: 0.4, tint: 0x7d7a76 },
   shots: [
     [[-1.9, 1.75, 5.2], [0.35, 0.95, -0.1], 1.4],
@@ -56,7 +56,7 @@ perform((view) => createStage(view, {
     shade.position.set(0.05, 2.45, 0.1);
     scene.add(shade);
     const bulb = new MeshStandardMaterial({ color: 0x332211, emissive: 0xffc890, emissiveIntensity: 6 });
-    const main = lamp(scene, { at: [0.05, 2.5, 0.1], to: [0.05, 0.7, 0], colour: 0xffbf86, power: 46, angle: 0.62, haze: 0.45, shadow: 2048, reach: 6, blur: 7 });
+    const main = lamp(scene, { at: [0.05, 2.5, 0.1], to: [0.05, 0.7, 0], colour: 0xffbf86, power: 46, angle: 0.62, haze: 0.45, shadow: 1024, reach: 6, blur: 7 });
     const second = lamp(scene, { at: [2.3, 3.0, 1.7], to: [1.4, 0.8, 0], colour: 0xcfe0e6, power: 34, angle: 0.42, haze: 0.22, reach: 7 });
     const edge = new DirectionalLight(0x7fb0cc, 0.6);
     edge.position.set(3, 3, -4);

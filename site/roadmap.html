@@ -14,12 +14,13 @@
 <link rel="preload" href="/fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
-<script>document.documentElement.classList.add("has-scene")</script>
+<script>document.documentElement.classList.add("js", "has-scene")</script>
 </head>
 <body>
 <header class="wrap top">
   <a class="brand" href="/"><img src="/logo-light.png" alt="">Verity</a>
-  <nav aria-label="Main">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="links">Menu</button>
+  <nav id="links" aria-label="Main">
     <a href="/#how">How it works</a>
     <a href="/models.html">Model types</a>
     <a href="/training.html">Training</a>
@@ -31,7 +32,7 @@
 
 <main>
   <section class="story" data-scene="road">
-    <div class="track" aria-hidden="true"><div class="view" style="--wide: url(data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAAAQBQCdASowABQAPt1cqE2opSQiNVgMARAbiWcAygBFbWXvp6hQmDzIZ00nI8WScdggAP73cX3GRCqUCVkQ2REDNBtfxZUIjXO4gVj0RHzdl2Bbdrj+jqA5V4LKQ5VPSKpCcgXiLjVMWt7POFYx3TQVNeeMlfYmbvaMpH/+b0ToQnJkAAA=); --tall: url(data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAABwAwCdASoQABQAPu1krU2ppaSiMAgBMB2JZwC7AGlftPlfg9gA/v3ZVhqKQ2qYxNI2gHBCYIMIP4Km6jBqM8gAAAA=)">
+    <div class="track" aria-hidden="true"><div class="view" style="--wide: url(data:image/webp;base64,UklGRooAAABXRUJQVlA4IH4AAACwBQCdASowABQAPu1mrU+ppSQiKrgMATAdiWcswAMbAKBZHlqUrigH4zpYvMsInUD27xqYK7gA/vEPg732Ll/rVFnB/dj8+qtyyv5N/f/3SoNA9+9dzLakT+gSd8R8Ihu3AL3dW7HnFabz4YbqF2iNLo35Ak+dKMz0a2Y5eAA=); --tall: url(data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAwCdASoQABQAPu1krU2ppaSiMAgBMB2JZwDCgGlftPlymcJJjgD+/dlWGopDapi47LZo1ed8OYQQlmgunUhgAAA=)">
       <picture><source media="(max-width: 52rem)" srcset="/3d/roadmap-tall.webp"><img src="/3d/roadmap-wide.webp" alt="" fetchpriority="high"></picture>
       <canvas></canvas>
     </div></div>
@@ -44,10 +45,11 @@
       <h2>Working today</h2>
       <p>For tabular models, from upload to monitoring.</p>
       <dl>
-        <div><dt>Testing before release</dt><dd>Quality, speed and memory all count.</dd></div>
-        <div><dt>Version history</dt><dd>Every version keeps the scores that got it promoted or held back.</dd></div>
+        <div><dt>Hawkeye identifies</dt><dd>The framework, the task and the inputs.</dd></div>
+        <div><dt>Nat tests</dt><dd>Quality, speed and memory all count.</dd></div>
+        <div><dt>Fury promotes</dt><dd>Or holds a version back, and keeps its scores either way.</dd></div>
         <div><dt>Serving</dt><dd>Each deployed version runs in its own container.</dd></div>
-        <div><dt>Alerts</dt><dd>By email, when errors, response times or quality get worse.</dd></div>
+        <div><dt>Falcon watches</dt><dd>And emails you when errors, response times or quality get worse.</dd></div>
         <div><dt>Shared workspaces</dt><dd>Teammates join with an invite link.</dd></div>
       </dl>
     </div></div></li>

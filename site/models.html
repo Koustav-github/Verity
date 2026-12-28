@@ -14,12 +14,13 @@
 <link rel="preload" href="/fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
-<script>document.documentElement.classList.add("has-scene")</script>
+<script>document.documentElement.classList.add("js", "has-scene")</script>
 </head>
 <body>
 <header class="wrap top">
   <a class="brand" href="/"><img src="/logo-light.png" alt="">Verity</a>
-  <nav aria-label="Main">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="links">Menu</button>
+  <nav id="links" aria-label="Main">
     <a href="/#how">How it works</a>
     <a href="/models.html" aria-current="page">Model types</a>
     <a href="/training.html">Training</a>
@@ -31,13 +32,13 @@
 
 <main>
   <section class="story" data-scene="bench">
-    <div class="track" aria-hidden="true"><div class="view" style="--wide: url(data:image/webp;base64,UklGRnwAAABXRUJQVlA4IHAAAAAwBQCdASowABQAPu1qqk4ppqOiMBqoATAdiWMAw3BpX7UilpQhDHwuzhSUHTVNCWqSWAD+8qFmB1Xje9lrBEvtEkRWN8+kLdU3aNiWKGeehkC9+oGnrlF9Pw4oSgtcCFDbIWk/WV6CB24Dso1GQ9gA); --tall: url(data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAwCdASoQABQAPu1orU2ppqSiMAgBMB2JZQABHo1uZbtEWsEbRwAA/vaNs6q+2U32eUeb913vRPpBtWeV/G2/MigHkXck3qZt7AAA)">
+    <div class="track" aria-hidden="true"><div class="view" style="--wide: url(data:image/webp;base64,UklGRnQAAABXRUJQVlA4IGgAAAAwBQCdASowABQAPuVeqk2pJSQiMAqpIByJZQDLpHqsL9EtmAsJeL+5kguOg3WBKdqyAAD++YFG4r4ixqKwKB//eUsKe80p+OWVk0bDKqmff5vdsrHQdgehlzzfRLSCjsRjezW5WC4AAA==); --tall: url(data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQBACdASoQABQAPu1iqU2ppaOiMAgBMB2JZQABHupdlyPZp/xU9/rwWAD++96oiX/WwdkQtlrRDfWoYmivlUMvK136AAAA)">
       <picture><source media="(max-width: 52rem)" srcset="/3d/models-tall.webp"><img src="/3d/models-wide.webp" alt="" fetchpriority="high"></picture>
       <canvas></canvas>
     </div></div>
     <div class="panel hero"><div class="wrap"><div class="words">
       <h1>Different models need different tests</h1>
-      <p>Accuracy tells you a lot about a churn model and very little about a chatbot. Verity works out what kind of model it has, then chooses the checks to match. We’re finishing one kind properly before starting the next.</p>
+      <p>Accuracy tells you a lot about a churn model and very little about a chatbot. Hawkeye works out what kind of model it has, then Nat chooses the checks to match. We’re finishing one kind properly before starting the next.</p>
     </div></div></div>
     <ol>
     <li class="panel"><div class="wrap"><div class="words">
@@ -82,7 +83,7 @@
     </div></div></li>
     <li class="panel"><div class="wrap"><div class="words">
       <h2>Every kind follows the same path</h2>
-      <p>Verity identifies the model, tests it, records the version, serves it and watches it. Only the checks change, so your team won’t need a new process for each kind of model.</p>
+      <p>Hawkeye identifies the model, Nat tests it, Fury records and promotes it, and Falcon watches it once it’s deployed. Only the checks change, so your team won’t need a new process for each kind of model.</p>
       <p><a href="/roadmap.html">See the roadmap</a></p>
     </div></div></li>
     </ol>

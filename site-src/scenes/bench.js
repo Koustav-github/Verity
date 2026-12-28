@@ -9,7 +9,7 @@ const { lerp, smoothstep: during } = MathUtils;
 const GAP = 3.2;
 
 perform((view) => createStage(view, {
-  lighting: "abandoned_workshop_02", ambience: 0.34, sky: 0x0d0f10, haze: 0.075, exposure: 1.25, bloom: 0.28,
+  lighting: [0xa9b4b6, 0x3a2e24], ambience: 4.2, sky: 0x0d0f10, haze: 0.075, exposure: 1.25, bloom: 0.28,
   shots: [
     [[-2.6, 0.92, 1.95], [1.2, 0.36, -0.05], 1.25],
     [[-0.5, 0.72, 1.95], [0, 0.32, 0], 1.25],

@@ -40,7 +40,12 @@ p { margin: 0; max-width: 62ch; }
 a { color: inherit; text-underline-offset: 0.2em; }
 :focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
 
-.top { display: flex; align-items: center; gap: 1.5rem; padding-block: 1.25rem; }
+/* Stays at the top of the screen while the page scrolls under it. */
+.top { position: fixed; inset: 0 0 auto; z-index: 10; display: flex; align-items: center; gap: 1.5rem; padding-block: 0.9rem; }
+.top::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw); background: var(--ground); border-bottom: 1px solid var(--line); opacity: 0; transition: opacity 200ms; }
+.top.solid::before { opacity: 0.96; }
+.top.open::before { opacity: 1; }
+.menu { display: none; }
 .brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; font-size: 1.25rem; text-decoration: none; }
 .brand img { height: 2.75rem; width: auto; }
 .top nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
@@ -196,8 +201,8 @@ html.lenis, html.lenis body { height: auto; }
 .words dt { font-weight: 600; }
 .words dd { margin: 0.1rem 0 0; color: var(--soft); max-width: 48ch; }
 
-/* The header sits over the picture. */
-.has-scene .top { position: absolute; inset: 0 0 auto; z-index: 3; }
+/* Without a scene behind it, the page starts below the header. */
+html:not(.has-scene) main { padding-top: 4.5rem; }
 .has-scene .story::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 8rem; pointer-events: none; background: linear-gradient(rgb(11 16 18 / 0.85), rgb(11 16 18 / 0)); }
 /* First a tiny blurred copy that comes with the page, then the still picture, then the live scene.
    The scene centres its subject 70% across, so cropping there keeps all three lined up. */
@@ -206,7 +211,7 @@ html.lenis, html.lenis body { height: auto; }
   background: var(--wide) 70% 50% / cover;
 }
 .view img, .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.view img { object-fit: cover; object-position: 70% 50%; }
+.view img { object-fit: cover; object-position: 70% 50%; transition: opacity 500ms; }
 .view canvas { opacity: 0; transition: opacity 700ms ease-out; }
 .view canvas.ready { opacity: 1; }
 /* Keeps text readable whatever the scene does behind it. */
@@ -243,7 +248,12 @@ html.lenis, html.lenis body { height: auto; }
   .has-scene .panel .words { width: 100%; padding-bottom: 32vh; }
   .has-scene .story .panel:last-child .words { padding-bottom: 20vh; }
   .has-scene .panel.hero { align-items: flex-start; }
-  .has-scene .panel.hero .words { padding: 11rem 0 0; }
+  .has-scene .panel.hero .words { padding: 7rem 0 0; }
+  .js .menu { display: block; margin-left: auto; padding: 0.45rem 1rem; background: var(--raised); color: var(--ink); border: 1px solid var(--line); border-radius: 0.5rem; font: 500 1rem/1.5 "IBM Plex Sans", sans-serif; cursor: pointer; }
+  .js .top nav { display: none; }
+  .js .top { flex-wrap: wrap; row-gap: 0.75rem; }
+  .js .top.open nav { display: grid; width: 100%; margin: 0; gap: 0; }
+  .js .top.open nav a { padding: 0.65rem 0; }
   .words dl { gap: 0.6rem; margin-top: 1rem; font-size: 0.9375rem; line-height: 1.45; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -256,12 +266,13 @@ html.lenis, html.lenis body { height: auto; }
 
 /* Docs */
 .docs { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: clamp(2rem, 6vw, 5rem); padding-block: clamp(2.5rem, 6vw, 4.5rem) clamp(4rem, 9vw, 7rem); }
-.contents { position: sticky; top: 2rem; align-self: start; max-height: calc(100vh - 4rem); overflow-y: auto; }
+.contents { position: sticky; top: 6.5rem; align-self: start; max-height: calc(100vh - 8rem); overflow-y: auto; }
 .contents ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
 .contents a { display: block; padding: 0.3rem 0.75rem; border-radius: 0.4rem; color: var(--soft); text-decoration: none; }
 .contents a:hover { color: var(--ink); }
 .contents a[aria-current] { background: var(--raised); color: var(--ink); font-weight: 500; }
-.guide > section { scroll-margin-top: 2rem; }
+.guide > section { scroll-margin-top: 6.5rem; }
+.pilot { scroll-margin-top: 4.5rem; }
 .guide > section + section { margin-top: clamp(3.5rem, 7vw, 5rem); }
 .guide h3 { margin-top: 2.25rem; }
 .guide p, .guide li { max-width: 68ch; }

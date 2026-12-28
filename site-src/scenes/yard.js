@@ -12,7 +12,7 @@ import { box, createStage, fuse, lamp, mesh, metres, object, scanned, specks, we
 const { lerp, smoothstep: during } = MathUtils;
 
 perform((view) => createStage(view, {
-  lighting: "night_bridge", ambience: 0.5, sky: 0x0b1215, haze: 0.052, exposure: 1.25, bloom: 0.32,
+  lighting: [0x8fb0c4, 0x2a2622], ambience: 4.2, sky: 0x0b1215, haze: 0.052, exposure: 1.25, bloom: 0.32,
   ground: { scan: "concrete_floor_worn_001", size: 3.2, puddles: 0.56, tint: 0x8d9391 },
   shots: [
     [[-2.7, 1.7, 7.1], [1.15, 0.78, -0.5], 1.45],
@@ -143,7 +143,7 @@ perform((view) => createStage(view, {
     const moon = new DirectionalLight(0x86a9c8, 0.55);
     moon.position.set(6, 7, -5);
     scene.add(moon);
-    const main = lamp(scene, { at: [-1.6, 4.9, 2.2], to: [0.5, 0.3, -0.35], colour: 0xffdcb4, power: 175, angle: 0.62, haze: 0.32, shadow: 2048, reach: 12 });
+    const main = lamp(scene, { at: [-1.6, 4.9, 2.2], to: [0.5, 0.3, -0.35], colour: 0xffdcb4, power: 175, angle: 0.62, haze: 0.32, shadow: 1024, reach: 12 });
     const shelf = lamp(scene, { at: [-6.6, 4.4, 1.4], to: [-8.1, 0.8, -1.4], colour: 0xffdcb4, power: 130, angle: 0.55, haze: 0.4, reach: 10 });
     const rim = lamp(scene, { at: [3.6, 4.4, -5.0], to: [1.0, 0.6, -0.6], colour: 0x9fd0e6, power: 90, angle: 0.75, haze: 0.42, shadow: 0, reach: 12, length: 5.2 });
     specks(scene, { count: 420, centre: [0.4, 1.6, 0.6], spread: [3.6, 1.7, 2.6], strength: 0.42 });

@@ -14,12 +14,13 @@
 <link rel="preload" href="/fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
-<script>document.documentElement.classList.add("has-scene")</script>
+<script>document.documentElement.classList.add("js", "has-scene")</script>
 </head>
 <body>
 <header class="wrap top">
   <a class="brand" href="/"><img src="/logo-light.png" alt="">Verity</a>
-  <nav aria-label="Main">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="links">Menu</button>
+  <nav id="links" aria-label="Main">
     <a href="/#how">How it works</a>
     <a href="/models.html">Model types</a>
     <a href="/training.html">Training</a>
@@ -31,7 +32,7 @@
 
 <main id="top">
   <section class="story" data-scene="yard">
-    <div class="track" aria-hidden="true"><div class="view" style="--wide: url(data:image/webp;base64,UklGRoAAAABXRUJQVlA4IHQAAABwBQCdASowABQAPulmrE2pJiSiMBqqqSAdCWUAzyg6fWukH1srcELjxK54l3cRenKMh9KAAP71ZuD01JpKhSU7fxTu8t6DO+YlFZ1oKl+y9URIoWzkxH3j0emOHPqYc8+nAvT2hDStfY933PT9SYb1AAAAAA==); --tall: url(data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAwCdASoQABQAPu1kqU2ppaQiMAgBMB2JZwAAW+oWU8lbDryeEWAA/vKYUpagmvE9iymhWMcHESlnju/XkAAA)">
+    <div class="track" aria-hidden="true"><div class="view" style="--wide: url(data:image/webp;base64,UklGRnoAAABXRUJQVlA4IG4AAAAwBQCdASowABQAPtVWpE2oJKOiOrmYAQAaiWcAygAh38G/JeUzD41t2kbeFYq7Vf16AAD+9WZhM+0tHUbFL0+kXd2iw9Q34TiHlnh8LQxxwGuaKEifZ5kA+OaEobWOssdmiKYqu1mq2cFD5vAAAA==); --tall: url(data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAwCdASoQABQAPu1krU2ppaSiMAgBMB2JZQC7AGlfT49Bkhy1HtIAAP792a1XmtiCkxGlxQsV6KD59aevKld8AAA=)">
       <picture><source media="(max-width: 52rem)" srcset="/3d/home-tall.webp"><img src="/3d/home-wide.webp" alt="" fetchpriority="high"></picture>
       <canvas></canvas>
     </div></div>
@@ -45,11 +46,11 @@
     </div></div></div>
     <h2 class="visually-hidden">What happens to your model</h2>
     <ol>
-      <li class="panel" id="how"><div class="wrap"><div class="words"><h3>Verity identifies it</h3><p>It reads the framework, the task and the inputs the model expects, so you don’t fill in a form.</p></div></div></li>
-      <li class="panel"><div class="wrap"><div class="words"><h3>It has to pass</h3><p>Verity picks measures that suit the task and scores the model on your test data. Speed and memory count as well as accuracy.</p></div></div></li>
-      <li class="panel"><div class="wrap"><div class="words"><h3>The version is recorded</h3><p>A version that passes is promoted, with its scores kept beside it. One that fails is held back, and you can see which check it missed.</p></div></div></li>
+      <li class="panel" id="how"><div class="wrap"><div class="words"><h3>Hawkeye identifies it</h3><p>Four agents look after your model. Hawkeye goes first. It reads the framework, the task and the inputs the model expects, so you don’t fill in a form.</p></div></div></li>
+      <li class="panel"><div class="wrap"><div class="words"><h3>Nat tests it</h3><p>Nat picks measures that suit the task and scores the model on your test data. Speed and memory count as well as accuracy.</p></div></div></li>
+      <li class="panel"><div class="wrap"><div class="words"><h3>Fury decides</h3><p>Fury keeps every version and its scores. One that passes is promoted. One that fails is held back, and you can see which check it missed.</p></div></div></li>
       <li class="panel"><div class="wrap"><div class="words"><h3>The owner deploys it</h3><p>One click builds a container with the library versions you trained with, and puts the model behind its own endpoint.</p></div></div></li>
-      <li class="panel"><div class="wrap"><div class="words"><h3>Verity keeps watching</h3><p>It tracks errors and response times as requests arrive. Send back the real outcomes and it checks accuracy too, then emails you if something slips.</p></div></div></li>
+      <li class="panel"><div class="wrap"><div class="words"><h3>Falcon keeps watch</h3><p>Falcon tracks errors and response times as requests arrive. Send back the real outcomes and it checks accuracy too, then emails you if something slips.</p></div></div></li>
     </ol>
   </section>
 
@@ -57,7 +58,7 @@
     <div class="wrap">
       <div>
         <h2>A bad version doesn’t get through</h2>
-        <p>Switch between the two versions. One passes. The other looks fine on speed, but it’s wrong too often, so it never reaches production.</p>
+        <p>Switch between the two versions. One passes. The other looks fine on speed, but it’s wrong too often, so Fury never promotes it.</p>
       </div>
     <div class="report">
       <div class="switch" role="group" aria-label="Example model version">
@@ -87,7 +88,7 @@
     <div class="wrap">
       <div>
         <h2>One call from your notebook</h2>
-        <p>Hand over the model and some labelled test data. Verity works out the framework and the task, runs the checks and sends back the result. <a href="/docs.html">Read the docs</a>.</p>
+        <p>Hand over the model and some labelled test data. Hawkeye works out the framework and the task, Nat runs the checks, and you get the result back. <a href="/docs.html">Read the docs</a>.</p>
       </div>
 <pre tabindex="0" aria-label="Python example"><code>import verity
 
@@ -112,9 +113,9 @@ verity.<b>assemble</b>(
           <tr><th scope="row">Write an API around the model</th><td>The API is generated from the inputs your model expects</td></tr>
           <tr><th scope="row">Match the library versions you trained with</th><td>They’re recorded when you upload, then installed in the container</td></tr>
           <tr><th scope="row">Build a container and get it running</th><td>The workspace owner clicks deploy</td></tr>
-          <tr><th scope="row">Decide which scores matter and what’s good enough</th><td>Verity picks both to suit the task, and shows you the limits it used</td></tr>
-          <tr><th scope="row">Make sure a new version isn’t worse than it should be</th><td>A version that misses a limit can’t be promoted</td></tr>
-          <tr><th scope="row">Set up monitoring, usually later</th><td>It’s on from the first request</td></tr>
+          <tr><th scope="row">Decide which scores matter and what’s good enough</th><td>Nat picks both to suit the task, and shows you the limits it used</td></tr>
+          <tr><th scope="row">Make sure a new version isn’t worse than it should be</th><td>Fury won’t promote a version that misses a limit</td></tr>
+          <tr><th scope="row">Set up monitoring, usually later</th><td>Falcon is on from the first request</td></tr>
         </tbody>
       </table>
     </div>

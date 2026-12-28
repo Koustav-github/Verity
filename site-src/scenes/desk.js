@@ -11,7 +11,7 @@ const LINES = [
 ];
 
 perform((view) => createStage(view, {
-  lighting: "abandoned_workshop_02", ambience: 0.16, sky: 0x0c0f11, haze: 0.08, exposure: 1.3, bloom: 0.3,
+  lighting: [0xa9b4b6, 0x3a2e24], ambience: 1.8, sky: 0x0c0f11, haze: 0.08, exposure: 1.3, bloom: 0.3,
   shots: [[[-0.62, 0.66, 1.75], [0.1, 0.2, -0.05], 1.55], [[-0.2, 0.42, 1.05], [0.06, 0.22, -0.1], 1.6]],
   async build({ scene }) {
     const [wood, plaster, laptop, lampModel, notebook, books] = await Promise.all([
@@ -58,7 +58,7 @@ perform((view) => createStage(view, {
     body.add(lid);
     body.updateMatrixWorld(true);
     lid.attach(laptop.part("classic_laptop_screen"));
-    const light = lamp(scene, { at: [0.36, 0.6, -0.16], to: [0.1, 0, 0.1], colour: 0xffc48c, power: 6, angle: 0.85, haze: 0.45, reach: 2.6, blur: 8, shadow: 2048 });
+    const light = lamp(scene, { at: [0.36, 0.6, -0.16], to: [0.1, 0, 0.1], colour: 0xffc48c, power: 6, angle: 0.85, haze: 0.45, reach: 2.6, blur: 8, shadow: 1024 });
     const spill = new PointLight(0x7fe8cf, 0, 1.4, 1.5);
     spill.position.set(-0.04, 0.24, 0.1);
     scene.add(spill);

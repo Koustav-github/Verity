@@ -6,7 +6,7 @@ const story = document.querySelector(".story");
 const view = story.querySelector(".view"), canvas = view.querySelector("canvas"), still = view.querySelector("img");
 const panels = [...story.querySelectorAll(".panel")];
 const query = new URLSearchParams(location.search);
-let worker = null, goal = 0;
+let worker = null, goal = 0, steps = [];
 
 function where() {
   const centres = panels.map((p) => {
@@ -25,6 +25,7 @@ function follow() {
     queued = false;
     goal = where();
     panels.forEach((p, i) => p.style.setProperty("--near", Math.max(0, Math.min(1, 1.9 - Math.abs(goal - i) * 2.6))));
+    steps.forEach((s, i) => (s.style.opacity = i + 1 === Math.round(goal) ? 1 : 0));
     worker?.postMessage({ goal });
   });
 }
@@ -37,7 +38,10 @@ const size = () => ({ width: view.clientWidth, height: view.clientHeight, ratio:
 function start() {
   worker = new Worker(`/js/${story.dataset.scene}.js${location.search}`, { type: "module" });
   worker.onmessage = ({ data }) => {
-    if (data.ready) canvas.classList.add("ready");
+    if (data.ready) {
+      canvas.classList.add("ready");
+      setTimeout(() => steps.splice(0).forEach((s) => s.remove()), 1000);
+    }
     if (data.failed) console.warn("The 3D scene is off:", data.failed);
     if (data.stats) window.stage = data.stats;
   };
@@ -51,7 +55,16 @@ function start() {
   }
 }
 
-// The picture comes first; the scene's files shouldn't compete with it.
+// A still for every step, so the picture follows the reader before the scene is there, or instead of it.
+steps = panels.slice(1).map((_, i) => {
+  const step = new Image();
+  step.alt = "";
+  step.style.opacity = 0;
+  step.src = still.currentSrc.replace(".webp", `-${i + 1}.webp`);
+  canvas.before(step);
+  return step;
+});
+
 if (window.WebGL2RenderingContext && canvas.transferControlToOffscreen && !query.has("off")) {
-  Promise.race([still.decode().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2500))]).then(start);
+  start();
 }

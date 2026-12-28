@@ -2,18 +2,17 @@
 // shafts, ambient occlusion and film finish. The scans are CC0, from polyhaven.com.
 import {
   AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, DoubleSide,
-  EquirectangularReflectionMapping, FogExp2, Group, HalfFloatType, MathUtils, Matrix4, Mesh, MeshStandardMaterial,
-  NoColorSpace, NoToneMapping, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, RepeatWrapping, Scene,
+  FogExp2, Group, HalfFloatType, HemisphereLight, MathUtils, Matrix4, Mesh, MeshStandardMaterial,
+  NoColorSpace, NoToneMapping, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Points, RepeatWrapping, Scene,
   ShaderChunk, ShaderMaterial, SpotLight, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { N8AOPass } from "n8ao";
 import { NOISE, noiseMap, random } from "./noise.js";
 
 const { lerp } = MathUtils;
@@ -42,6 +41,17 @@ ShaderChunk.fog_fragment = `#ifdef USE_FOG
     float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
   #endif
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+#endif`;
+
+/* Metal needs something to reflect. Rather than a picture of the surroundings, which is slow to
+   prepare, it reflects the two colours of the sky light, with the horizon blurred by roughness. */
+ShaderChunk.lights_fragment_maps += `
+#if NUM_HEMI_LIGHTS > 0 && defined( RE_IndirectSpecular )
+  {
+    float up = dot( reflect( - geometryViewDir, normal ), hemisphereLights[ 0 ].direction );
+    float soft = .15 + material.roughness;
+    radiance += mix( hemisphereLights[ 0 ].groundColor, hemisphereLights[ 0 ].skyColor, smoothstep( - soft, soft, up ) ) * RECIPROCAL_PI;
+  }
 #endif`;
 
 /* Loading */
@@ -227,7 +237,7 @@ async function wetGround(id, size, { puddles, tint }) {
   const material = await scanned(id, { size: 1 });
   material.metalness = 0;
   material.color.set(tint);
-  const u = { uNoise: noiseMap, uMirror: { value: null }, uMirrorMatrix: { value: new Matrix4() }, uMirrorOn: { value: 1 }, uPuddles: { value: puddles }, uTile: { value: 1 / size } };
+  const u = { uNoise: noiseMap, uMirror: { value: null }, uMirrorMatrix: { value: new Matrix4() }, uPuddles: { value: puddles }, uTile: { value: 1 / size } };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
@@ -236,7 +246,7 @@ async function wetGround(id, size, { puddles, tint }) {
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
         varying vec3 vWorld; varying vec4 vMirror;
-        uniform sampler2D uMirror; uniform float uMirrorOn, uPuddles; ${NOISE} float gPool, gDamp;`)
+        uniform sampler2D uMirror; uniform float uPuddles; ${NOISE} float gPool, gDamp;`)
       .replace("#include <map_fragment>", `#include <map_fragment>
         float broad = fbm(vWorld * .55 + 5.);
         float level = fbm(vec3(vWorld.xz * .62, 2.)) * .8 + fbm(vec3(vWorld.xz * 2.7, 8.)) * .2;
@@ -246,7 +256,7 @@ async function wetGround(id, size, { puddles, tint }) {
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, .34, gDamp * .8), .05, gPool);")
       .replace("#include <normal_fragment_maps>", "vec3 flatNormal = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, flatNormal, gPool * .97));")
       .replace("#include <opaque_fragment>", `
-        if (uMirrorOn > 0.) {
+        {
           vec3 eye = normalize(vViewPosition);
           float graze = pow(1. - clamp(dot(eye, flatNormal), 0., 1.), 5.);
           vec2 st = vMirror.xy / vMirror.w + (normal.xy - flatNormal.xy) * .05;
@@ -368,6 +378,12 @@ const FILM = {
  *  to scroll position `t`. `shots` is a camera position, target and phone distance for each step. */
 /** `view` holds the canvas and its size on the page, kept up to date by perform.js. */
 export async function createStage(view, { lighting, ambience = 0.35, sky = 0x0a1013, haze = 0.05, ground, shots, exposure = 1, bloom = 0.35, build }) {
+  const scene = new Scene();
+  // Asked for before the graphics card is, which can take a second to wake up.
+  const parts = Promise.all([
+    ground ? wetGround(ground.scan, ground.size ?? 3, { puddles: ground.puddles ?? 0.48, tint: ground.tint ?? 0xffffff }) : null,
+    build({ scene }),
+  ]);
   const renderer = new WebGLRenderer({ canvas: view.canvas, antialias: false, powerPreference: "high-performance" });
   renderer.toneMapping = NoToneMapping;
   // Asking each shader whether it compiled makes the browser wait for it.
@@ -376,22 +392,38 @@ export async function createStage(view, { lighting, ambience = 0.35, sky = 0x0a1
   renderer.shadowMap.type = PCFShadowMap;
   renderer.shadowMap.autoUpdate = false; // once a frame, not once for each view of it
 
-  const scene = new Scene();
   scene.background = new Color(sky);
   scene.fog = new FogExp2(sky, haze);
-  scene.environmentIntensity = ambience;
+  // Soft light from the sky and off the ground. Reflection maps look a little richer, but they made
+  // every material slow to prepare.
+  scene.add(new HemisphereLight(...lighting, ambience));
   const camera = new PerspectiveCamera(32, 1, 0.1, 70);
 
-  const [sphere, floor, pose] = await Promise.all([
-    new HDRLoader().loadAsync(`${FILES}${lighting}.hdr`),
-    ground ? wetGround(ground.scan, ground.size ?? 3, { puddles: ground.puddles ?? 0.48, tint: ground.tint ?? 0xffffff }) : null,
-    build({ scene, renderer }),
+  /* Finish: a little glow around lamps, then exposure and grain. */
+  const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 2 }));
+  const glow = new UnrealBloomPass(new Vector2(1, 1), bloom, 0.55, 1);
+  const fullSize = glow.setSize.bind(glow);
+  glow.setSize = (w, h) => fullSize(w / 2, h / 2); // it's a blur, so half size looks the same
+  // One invalid pixel would be smeared over the whole picture by the glow, so it stops here.
+  const bright = glow.materialHighPassFilter;
+  bright.fragmentShader = bright.fragmentShader.replace(/vec4 texel = ([^;]+);/, "vec4 texel = $1; if (!all(lessThan(abs(texel.rgb), vec3(1e4)))) texel = vec4(0.); texel = min(texel, vec4(40.));");
+  const film = new ShaderPass(FILM);
+  film.uniforms.uExposure.value = exposure;
+  for (const pass of [new RenderPass(scene, camera), glow, film]) composer.addPass(pass);
+
+  // The graphics card gets on with these shaders while the files download.
+  const early = (target, ...materials) => {
+    const quads = new Scene();
+    for (const m of materials) quads.add(new Mesh(new PlaneGeometry(), m));
+    renderer.setRenderTarget(target);
+    const done = renderer.compileAsync(quads, camera);
+    renderer.setRenderTarget(null);
+    return done;
+  };
+  const finishing = Promise.all([
+    early(composer.renderTarget1, bright, ...glow.separableBlurMaterials, glow.compositeMaterial, glow.blendMaterial), early(null, film.material),
   ]);
-  sphere.mapping = EquirectangularReflectionMapping;
-  const pmrem = new PMREMGenerator(renderer);
-  scene.environment = pmrem.fromEquirectangular(sphere).texture;
-  pmrem.dispose();
-  sphere.dispose();
+  const [floor, pose] = await parts;
   if (floor) scene.add(floor.ground);
   // The fog reads the shared noise, so every fogged material needs it, scanned objects included.
   scene.traverse((o) => {
@@ -401,24 +433,6 @@ export async function createStage(view, { lighting, ambience = 0.35, sky = 0x0a1
       m.onBeforeCompile = (shader) => (shader.uniforms.uNoise = noiseMap);
     }
   });
-
-  /* Finish: contact shadows, a little glow around lamps, then exposure and grain. */
-  const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType }));
-  const occlusion = new N8AOPass(scene, camera, 1, 1);
-  Object.assign(occlusion.configuration, { aoRadius: 0.55, distanceFalloff: 0.7, intensity: 3.2, halfRes: true, gammaCorrection: false });
-  occlusion.setQualityMode("Low");
-  occlusion.beautyRenderTarget.samples = 2;
-  const glow = new UnrealBloomPass(new Vector2(1, 1), bloom, 0.55, 1);
-  const fullSize = glow.setSize.bind(glow);
-  glow.setSize = (w, h) => fullSize(w / 2, h / 2); // it's a blur, so half size looks the same
-  // One invalid pixel would be smeared over the whole picture by the glow, so it stops here.
-  const bright = glow.materialHighPassFilter;
-  bright.fragmentShader = bright.fragmentShader.replace(/vec4 texel = ([^;]+);/, "vec4 texel = $1; if (!all(lessThan(abs(texel.rgb), vec3(1e4)))) texel = vec4(0.); texel = min(texel, vec4(40.));");
-  const film = new ShaderPass(FILM);
-  film.uniforms.uExposure.value = exposure;
-  composer.addPass(occlusion);
-  composer.addPass(glow);
-  composer.addPass(film);
 
   const mirror = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
   const other = new PerspectiveCamera(), look = new Vector3();
@@ -447,13 +461,12 @@ export async function createStage(view, { lighting, ambience = 0.35, sky = 0x0a1
     floor.u.uMirror.value = mirror.texture;
   }
 
-  /* Each level is a budget of pixels, in millions, and what to spend on contact shadows and
-     reflections. The level is picked by timing a few hidden frames, then only ever goes down. */
+  /* Each level is a budget of pixels, in millions, and how sharp the reflections are. It starts
+     low so the scene appears soon, then moves with how well the machine keeps up. */
   const LEVELS = [
-    { pixels: 0.45, ao: false, mirror: 0.3 }, { pixels: 0.65, ao: true, mirror: 0.35 }, { pixels: 0.8, ao: true, mirror: 0.35 },
-    { pixels: 1.1, ao: true, mirror: 0.35 }, { pixels: 1.8, ao: true, mirror: 0.4 }, { pixels: 3.6, ao: true, mirror: 0.5 },
+    { pixels: 0.45, mirror: 0.3 }, { pixels: 0.7, mirror: 0.35 }, { pixels: 1.1, mirror: 0.35 }, { pixels: 1.8, mirror: 0.4 }, { pixels: 3.6, mirror: 0.5 },
   ];
-  let level = 3;
+  let level = 1, struggled = false, busy = 0;
   let odd = false, slow = 0, frames = 0, size = [0, 0], phone = false;
   function resize(force) {
     const w = view.width, h = view.height;
@@ -465,13 +478,8 @@ export async function createStage(view, { lighting, ambience = 0.35, sky = 0x0a1
     renderer.setSize(w, h, false);
     composer.setPixelRatio(ratio);
     composer.setSize(w, h);
-    // Without contact shadows the pass still draws the scene; it just skips the costly part.
-    occlusion.configuration.aoSamples = q.ao ? 8 : 1;
-    occlusion.configuration.denoiseSamples = q.ao ? 4 : 1;
-    occlusion.configuration.intensity = q.ao ? 3.2 : 0;
     if (floor) {
-      floor.u.uMirrorOn.value = q.mirror ? 1 : 0;
-      if (q.mirror) mirror.setSize(Math.ceil(w * ratio * q.mirror), Math.ceil(h * ratio * q.mirror));
+      mirror.setSize(Math.ceil(w * ratio * q.mirror), Math.ceil(h * ratio * q.mirror));
     }
     camera.aspect = w / h;
     camera.fov = phone ? 46 : 32;
@@ -479,19 +487,15 @@ export async function createStage(view, { lighting, ambience = 0.35, sky = 0x0a1
     scene.traverse((o) => o.isPoints && (o.material.uniforms.uTall.value = h * ratio));
   }
 
-  const rest = () => new Promise((resolve) => setTimeout(resolve));
   // Compiled in the background, into the same kind of target they'll be drawn to, so the page
   // stays smooth while the scene gets ready.
   resize();
   renderer.setRenderTarget(mirror);
   scene.traverse((o) => (o.visible = true));
-  await renderer.compileAsync(scene, camera);
+  await Promise.all([renderer.compileAsync(scene, camera), finishing]);
   const images = new Set();
   scene.traverse((o) => o.material && Object.values(o.material).forEach((v) => v?.isTexture && v.image && images.add(v)));
-  for (const image of images) {
-    renderer.initTexture(image);
-    await rest();
-  }
+  for (const image of images) renderer.initTexture(image);
   renderer.setRenderTarget(null);
 
   const keys = shots.map(([from, at, back = 1.2]) => [new Vector3(...from), new Vector3(...at), back]);
@@ -501,15 +505,19 @@ export async function createStage(view, { lighting, ambience = 0.35, sky = 0x0a1
     get level() { return level; },
     set level(n) { level = n; resize(true); },
     setPointer: (x, y) => pointer.set(x, y),
-    /** `dt` of Infinity jumps straight to a still picture. */
-    render(t, dt, time) {
+    /** `dt` of Infinity jumps straight to a still picture. `waiting` says the last frame isn't done. */
+    render(t, dt, time, waiting = false) {
       if (dt !== Infinity && dt > 0) {
         frames++;
+        if (waiting) busy++;
         if (frames > 10) slow = slow ? lerp(slow, dt, 0.06) : dt;
-        if (frames > 50 && slow > 0.025 && level > 0) {
-          level--;
-          frames = 0;
-          slow = 0;
+        const drop = frames > 50 && slow > 0.025 && level > 0;
+        // Room to spare: nearly every frame was finished before the next one was due.
+        const climb = frames > 120 && !struggled && busy < frames * 0.03 && slow < 0.018 && level < LEVELS.length - 1;
+        if (drop || climb) {
+          level += climb ? 1 : -1;
+          struggled ||= drop;
+          frames = busy = slow = 0;
           resize(true);
         }
       }
@@ -536,33 +544,10 @@ export async function createStage(view, { lighting, ambience = 0.35, sky = 0x0a1
       camera.lookAt(at);
       camera.updateMatrixWorld(true);
       renderer.shadowMap.needsUpdate = odd = !odd || dt === Infinity;
-      if (floor && LEVELS[level].mirror) reflect();
+      if (floor) reflect();
       composer.render();
     },
   };
 
-  const gl = renderer.getContext(), pixel = new Uint8Array(4);
-  const timed = () => {
-    const began = performance.now();
-    stage.render(Math.min(1, keys.length - 1), Infinity, 30);
-    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // waits for the graphics card
-    return performance.now() - began;
-  };
-  const measure = async (n) => {
-    level = n;
-    resize(true);
-    await rest();
-    timed();
-    return Math.min(timed(), timed(), timed());
-  };
-  // Aim for 60 frames a second. Waiting for each frame makes it look slower than it will run.
-  await measure(3);
-  if ((await measure(3)) < 9) {
-    while (level < LEVELS.length - 1 && (await measure(level + 1)) < 14);
-    if (level > 3 && Math.min(timed(), timed()) >= 14) level--;
-  } else {
-    while (level > 1 && Math.min(timed(), timed()) > 21) await measure(level - 1);
-  }
-  resize(true);
   return stage;
 }

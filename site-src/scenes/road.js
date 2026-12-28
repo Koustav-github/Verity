@@ -13,7 +13,7 @@ const AT = [-1.05, 0.66, 2.32]; // the barrier blocks, left to right
 const LIT = [-1, 0.45, 1.35, 1.75, 2.45, 3.3, 3.7];
 
 perform((view) => createStage(view, {
-  lighting: "night_bridge", ambience: 0.6, sky: 0x0a1014, haze: 0.05, exposure: 1.3, bloom: 0.5,
+  lighting: [0x8fb0c4, 0x2a2622], ambience: 4.2, sky: 0x0a1014, haze: 0.05, exposure: 1.3, bloom: 0.5,
   ground: { scan: "asphalt_02", size: 2.6, puddles: 0.52, tint: 0x7f8587 },
   shots: [
     [[-0.9, 1.35, 7.2], [0.5, 1.35, -5], 1.15],

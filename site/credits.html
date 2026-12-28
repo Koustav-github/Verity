@@ -14,11 +14,13 @@
 <link rel="preload" href="/fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
+<script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
 <header class="wrap top">
   <a class="brand" href="/"><img src="/logo-light.png" alt="">Verity</a>
-  <nav aria-label="Main">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="links">Menu</button>
+  <nav id="links" aria-label="Main">
     <a href="/#how">How it works</a>
     <a href="/models.html">Model types</a>
     <a href="/training.html">Training</a>
@@ -40,7 +42,7 @@
       <div><dt>Objects</dt><dd><a href="https://polyhaven.com/a/concrete_road_barrier">Concrete road barrier</a>, <a href="https://polyhaven.com/a/hand_truck">Hand truck</a>, <a href="https://polyhaven.com/a/Barrel_01">Barrel 01</a>, <a href="https://polyhaven.com/a/wooden_crate_02">Wooden crate 02</a>, <a href="https://polyhaven.com/a/hanging_industrial_lamp">Hanging industrial lamp</a>, <a href="https://polyhaven.com/a/drawer_cabinet">Drawer cabinet</a>, <a href="https://polyhaven.com/a/Camera_01">Camera 01</a>, <a href="https://polyhaven.com/a/book_encyclopedia_set_01">Encyclopedia set 01</a>, <a href="https://polyhaven.com/a/chess_set">Chess set</a>, <a href="https://polyhaven.com/a/metal_toolbox">Metal toolbox</a>, <a href="https://polyhaven.com/a/security_light">Security light</a>, <a href="https://polyhaven.com/a/street_lamp_01">Street lamp 01</a>, <a href="https://polyhaven.com/a/classic_laptop">Classic laptop</a>, <a href="https://polyhaven.com/a/desk_lamp_arm_01">Desk lamp arm 01</a>, <a href="https://polyhaven.com/a/binder_notebook">Binder notebook</a></dd></div>
       <div><dt>Lighting</dt><dd><a href="https://polyhaven.com/a/night_bridge">Night bridge</a>, <a href="https://polyhaven.com/a/abandoned_workshop_02">Abandoned workshop 02</a></dd></div>
       <div><dt>Typeface</dt><dd><a href="https://github.com/IBM/plex">IBM Plex</a>, under the SIL Open Font License</dd></div>
-      <div><dt>Software</dt><dd><a href="https://threejs.org">three.js</a>, <a href="https://github.com/N8python/n8ao">N8AO</a> and <a href="https://github.com/darkroomengineering/lenis">Lenis</a></dd></div>
+      <div><dt>Software</dt><dd><a href="https://threejs.org">three.js</a> and <a href="https://github.com/darkroomengineering/lenis">Lenis</a></dd></div>
     </dl>
   </div></section>
 </main>

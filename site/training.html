@@ -14,12 +14,13 @@
 <link rel="preload" href="/fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
-<script>document.documentElement.classList.add("has-scene")</script>
+<script>document.documentElement.classList.add("js", "has-scene")</script>
 </head>
 <body>
 <header class="wrap top">
   <a class="brand" href="/"><img src="/logo-light.png" alt="">Verity</a>
-  <nav aria-label="Main">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="links">Menu</button>
+  <nav id="links" aria-label="Main">
     <a href="/#how">How it works</a>
     <a href="/models.html">Model types</a>
     <a href="/training.html" aria-current="page">Training</a>
@@ -31,7 +32,7 @@
 
 <main>
   <section class="story" data-scene="forge">
-    <div class="track" aria-hidden="true"><div class="view" style="--wide: url(data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAAAQBACdASowABQAPulgpk2pJaOiNVQMASAdCWcAxCRJVm7jYdWogDtyAAD+8MlHhYaDNGgbR9hfgQnSMHCooVy/WH8CCgF4oW+UJwg09JSu/VqhNxyCmTdO4RQySDEYlIAAAA==); --tall: url(data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAABwAwCdASoQABQAPu1kqk4ppaQiMAgBMB2JZwAAW+yEDITjbwAA/vEQSbbaQCteQYH6XBkiBYCiXwAA)">
+    <div class="track" aria-hidden="true"><div class="view" style="--wide: url(data:image/webp;base64,UklGRnoAAABXRUJQVlA4IG4AAAAwBQCdASowABQAPu1orFAppaQiqrgMATAdiWcAyYgitrL6FHeOF7ChbRyzSTx66rlCgAD+8ptUQlT1olmR39vmQYyJDvfnErwg6aArS0aC+GHU4Izrn7XwYwhYV4zj8aq1YWWrVgJdj1RCxVZAAA==); --tall: url(data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACQAwCdASoQABQAPu1krU2ppaSiMAgBMB2JZwABHui5oSAwdbigAP794onhgOELFo2uvPH5MvXykAAA)">
       <picture><source media="(max-width: 52rem)" srcset="/3d/training-tall.webp"><img src="/3d/training-wide.webp" alt="" fetchpriority="high"></picture>
       <canvas></canvas>
     </div></div>
@@ -42,15 +43,15 @@
     <ol>
     <li class="panel"><div class="wrap"><div class="words">
       <h2>Your model is live</h2>
-      <p>Verity records its predictions, errors and response times.</p>
+      <p>Falcon, the agent that watches live models, tracks its errors and response times.</p>
     </div></div></li>
     <li class="panel"><div class="wrap"><div class="words">
       <h2>You send real outcomes</h2>
-      <p>When you learn what actually happened, such as whether a customer left, you report it. After 30 outcomes, Verity scores the live model again.</p>
+      <p>When you learn what actually happened, such as whether a customer left, you report it. After 30 outcomes, Falcon scores the live model again.</p>
     </div></div></li>
     <li class="panel"><div class="wrap"><div class="words">
       <h2>You get an alert</h2>
-      <p>If the scores fall below the limits the model had to pass, Verity emails you.</p>
+      <p>If the scores fall below the limits the model had to pass, Falcon emails you.</p>
     </div></div></li>
     <li class="panel"><div class="wrap"><div class="words">
       <h2>You retrain</h2>
@@ -58,7 +59,7 @@
     </div></div></li>
     <li class="panel"><div class="wrap"><div class="words">
       <h2>The new version has to pass</h2>
-      <p>If it doesn’t, the current one keeps running. If it does, the workspace owner chooses when to deploy it.</p>
+      <p>Nat tests it and Fury decides whether to promote it. If it fails, the current one keeps running. If it passes, the workspace owner chooses when to deploy it.</p>
     </div></div></li>
     </ol>
   </section>

@@ -28,7 +28,7 @@ export function perform(createScene) {
       const dt = (now - (last ?? now)) / 1000;
       last = now;
       if (!view.visible) return;
-      if (debug.has("still")) stage.render(0, Infinity, 0);
+      if (debug.has("still")) stage.render(Math.round(view.goal), Infinity, view.goal < 0.5 ? 0 : 30);
       else if (view.calm) {
         // No travelling: each step is a still picture, drawn again only when something changes.
         const step = Math.round(view.goal), key = [step, view.width, view.height].join();
@@ -38,7 +38,7 @@ export function perform(createScene) {
         if (view.pointer) stage.setPointer(...view.pointer);
         const step = Math.min(dt, 0.1);
         shown = shown === null ? view.goal : shown + (view.goal - shown) * (1 - Math.exp(-step * 7));
-        stage.render(shown, step, (now - first) / 1000);
+        stage.render(shown, step, (now - first) / 1000, queue.length > 0);
       }
       queue.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
       gl.flush();
