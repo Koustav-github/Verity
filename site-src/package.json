@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "assets": "node assets.mjs",
+    "lettering": "node lettering.mjs",
     "posters": "node posters.mjs",
     "build": "node -e \"require('fs').rmSync('../site/js',{recursive:true,force:true})\" && esbuild page.js story.js scenes/*.js --entry-names=[name] --bundle --splitting --minify --format=esm --target=es2022 --outdir=../site/js --chunk-names=shared-[hash] --legal-comments=linked"
   },

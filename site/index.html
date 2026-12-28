@@ -10,10 +10,11 @@
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#0b1012">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="preload" href="/fonts/plex-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
+<link rel="canonical" href="https://veritydeploy.app/">
+<script>if (/\.html$/.test(location.pathname)) history.replaceState(null, "", location.pathname.replace(/(index)?\.html$/, "") + location.search + location.hash)</script>
 <script>document.documentElement.classList.add("js", "has-scene")</script>
 </head>
 <body>
@@ -22,10 +23,10 @@
   <button class="menu" type="button" aria-expanded="false" aria-controls="links">Menu</button>
   <nav id="links" aria-label="Main">
     <a href="/#how">How it works</a>
-    <a href="/models.html">Model types</a>
-    <a href="/training.html">Training</a>
-    <a href="/roadmap.html">Roadmap</a>
-    <a href="/docs.html">Docs</a>
+    <a href="/models">Model types</a>
+    <a href="/training">Training</a>
+    <a href="/roadmap">Roadmap</a>
+    <a href="/docs">Docs</a>
     <a href="https://github.com/Koustav-github/Verity">GitHub</a>
   </nav>
 </header>
@@ -37,7 +38,7 @@
       <canvas></canvas>
     </div></div>
     <div class="panel hero"><div class="wrap"><div class="words">
-      <h1>Your model is trained. Let’s get it live.</h1>
+      <h1><span class="visually-hidden">Your model is trained. Let’s get it live.</span><svg class="lettering" viewBox="0 -6 903 436" aria-hidden="true"><defs><clipPath id="cut-Y"><path d="M-20 -5.5h100v113h-100z"/></clipPath><clipPath id="cut-v"><path d="M-20 32.5h100v75h-100z"/></clipPath></defs><g transform="translate(7.5 0)" clip-path="url(#cut-Y)" style="--d:0ms"><path pathLength="1" d="M-5 -7.7L29 58L63 -7.7"/><path pathLength="1" d="M29 60V107.5"/></g><g transform="translate(85.5 0)" style="--d:19ms"><path pathLength="1" d="M22 40H32A22 22 0 0 1 54 62V78A22 22 0 0 1 32 100H22A22 22 0 0 1 0 78V62A22 22 0 0 1 22 40Z"/></g><g transform="translate(173.5 0)" style="--d:38ms"><path pathLength="1" d="M0 32.5V78A22 22 0 0 0 22 100H54"/><path pathLength="1" d="M54 32.5V107.5"/></g><g transform="translate(261.5 0)" style="--d:57ms"><path pathLength="1" d="M0 32.5V107.5"/><path pathLength="1" d="M0 40H34"/></g><g transform="translate(345.5 0)" style="--d:76ms"><path pathLength="1" d="M0 32.5V107.5"/><path pathLength="1" d="M0 40H28A18 18 0 0 1 46 58V107.5"/><path pathLength="1" d="M46 58A18 18 0 0 1 64 40H74A18 18 0 0 1 92 58V107.5"/></g><g transform="translate(471.5 0)" style="--d:96ms"><path pathLength="1" d="M22 40H32A22 22 0 0 1 54 62V78A22 22 0 0 1 32 100H22A22 22 0 0 1 0 78V62A22 22 0 0 1 22 40Z"/></g><g transform="translate(559.5 0)" style="--d:115ms"><path pathLength="1" d="M42 40H22A22 22 0 0 0 0 62V78A22 22 0 0 0 22 100H54"/><path pathLength="1" d="M54 -5.5V107.5"/></g><g transform="translate(647.5 0)" style="--d:134ms"><path pathLength="1" d="M12 70H54V62A22 22 0 0 0 32 40H22A22 22 0 0 0 0 62V78A22 22 0 0 0 22 100H50"/></g><g transform="translate(735.5 0)" style="--d:153ms"><path pathLength="1" d="M0 -5.5V84A16 16 0 0 0 16 100H22"/></g><g transform="translate(813.5 0)" style="--d:172ms"><path pathLength="1" d="M0 32.5V107.5"/><path pathLength="1" d="M0 3V18"/></g><g transform="translate(847.5 0)" style="--d:191ms"><path pathLength="1" d="M50 40H15A15 15 0 0 0 15 70H33A15 15 0 0 1 33 100H-2"/></g><g transform="translate(16.5 142)" style="--d:210ms"><path pathLength="1" d="M0 10V82A18 18 0 0 0 18 100H32"/><path pathLength="1" d="M-16 40H32"/></g><g transform="translate(78.5 142)" style="--d:229ms"><path pathLength="1" d="M0 32.5V107.5"/><path pathLength="1" d="M0 40H34"/></g><g transform="translate(134.5 142)" style="--d:249ms"><path pathLength="1" d="M42 40H22A22 22 0 0 0 0 62V78A22 22 0 0 0 22 100H54"/><path pathLength="1" d="M54 32.5V107.5"/></g><g transform="translate(222.5 142)" style="--d:268ms"><path pathLength="1" d="M0 32.5V107.5"/><path pathLength="1" d="M0 3V18"/></g><g transform="translate(256.5 142)" style="--d:287ms"><path pathLength="1" d="M0 32.5V107.5"/><path pathLength="1" d="M0 40H32A22 22 0 0 1 54 62V107.5"/></g><g transform="translate(344.5 142)" style="--d:306ms"><path pathLength="1" d="M12 70H54V62A22 22 0 0 0 32 40H22A22 22 0 0 0 0 62V78A22 22 0 0 0 22 100H50"/></g><g transform="translate(432.5 142)" style="--d:325ms"><path pathLength="1" d="M42 40H22A22 22 0 0 0 0 62V78A22 22 0 0 0 22 100H54"/><path pathLength="1" d="M54 -5.5V107.5"/></g><g transform="translate(520.5 142)" style="--d:344ms"><path pathLength="1" d="M0 92.5V107.5"/></g><g transform="translate(584.5 142)" style="--d:363ms"><path pathLength="1" d="M0 -5.5V100H49.5"/></g><g transform="translate(660.5 142)" style="--d:382ms"><path pathLength="1" d="M12 70H54V62A22 22 0 0 0 32 40H22A22 22 0 0 0 0 62V78A22 22 0 0 0 22 100H50"/></g><g transform="translate(758.5 142)" style="--d:401ms"><path pathLength="1" d="M0 10V82A18 18 0 0 0 18 100H32"/><path pathLength="1" d="M-16 40H32"/></g><g transform="translate(812.5 142)" style="--d:421ms"><path pathLength="1" d="M0 -5.5V18"/></g><g transform="translate(842.5 142)" style="--d:440ms"><path pathLength="1" d="M50 40H15A15 15 0 0 0 15 70H33A15 15 0 0 1 33 100H-2"/></g><g transform="translate(7.5 284)" style="--d:459ms"><path pathLength="1" d="M42 40H22A22 22 0 0 0 0 62V78A22 22 0 0 0 22 100H54"/><path pathLength="1" d="M54 32.5V114A18 18 0 0 1 36 132H8"/></g><g transform="translate(95.5 284)" style="--d:478ms"><path pathLength="1" d="M12 70H54V62A22 22 0 0 0 32 40H22A22 22 0 0 0 0 62V78A22 22 0 0 0 22 100H50"/></g><g transform="translate(193.5 284)" style="--d:497ms"><path pathLength="1" d="M0 10V82A18 18 0 0 0 18 100H32"/><path pathLength="1" d="M-16 40H32"/></g><g transform="translate(285.5 284)" style="--d:516ms"><path pathLength="1" d="M0 32.5V107.5"/><path pathLength="1" d="M0 3V18"/></g><g transform="translate(329.5 284)" style="--d:535ms"><path pathLength="1" d="M0 10V82A18 18 0 0 0 18 100H32"/><path pathLength="1" d="M-16 40H32"/></g><g transform="translate(421.5 284)" style="--d:554ms"><path pathLength="1" d="M0 -5.5V84A16 16 0 0 0 16 100H22"/></g><g transform="translate(469.5 284)" style="--d:574ms"><path pathLength="1" d="M0 32.5V107.5"/><path class="lamp" pathLength="1" d="M0 3V18"/></g><g transform="translate(499.5 284)" clip-path="url(#cut-v)" style="--d:593ms"><path pathLength="1" d="M-3.6 22.5L30.6 117.5"/><path pathLength="1" d="M57.6 22.5L23.4 117.5"/></g><g transform="translate(581.5 284)" style="--d:612ms"><path pathLength="1" d="M12 70H54V62A22 22 0 0 0 32 40H22A22 22 0 0 0 0 62V78A22 22 0 0 0 22 100H50"/></g><g transform="translate(669.5 284)" style="--d:631ms"><path pathLength="1" d="M0 92.5V107.5"/></g></svg></h1>
       <p>Verity tests your model, keeps every version, serves it from its own container and tells you when it starts getting worse. You don’t have to write a Dockerfile.</p>
       <div class="actions">
         <a class="button" href="#pilot">Become a pilot team</a>
@@ -88,7 +89,7 @@
     <div class="wrap">
       <div>
         <h2>One call from your notebook</h2>
-        <p>Hand over the model and some labelled test data. Hawkeye works out the framework and the task, Nat runs the checks, and you get the result back. <a href="/docs.html">Read the docs</a>.</p>
+        <p>Hand over the model and some labelled test data. Hawkeye works out the framework and the task, Nat runs the checks, and you get the result back. <a href="/docs">Read the docs</a>.</p>
       </div>
 <pre tabindex="0" aria-label="Python example"><code>import verity
 
@@ -126,7 +127,7 @@ verity.<b>assemble</b>(
       <h2>Made for small data teams</h2>
       <dl>
         <div><dt>Who it’s for</dt><dd>Teams with models worth using and nobody whose full-time job is deploying them.</dd></div>
-        <div><dt>What it supports today</dt><dd>Models for tabular data, built with scikit-learn, XGBoost or LightGBM. Deep learning and language models aren’t supported yet. <a href="/models.html">See what’s planned</a>.</dd></div>
+        <div><dt>What it supports today</dt><dd>Models for tabular data, built with scikit-learn, XGBoost or LightGBM. Deep learning and language models aren’t supported yet. <a href="/models">See what’s planned</a>.</dd></div>
         <div><dt>Where models run</dt><dd>In containers on AWS Fargate. You can also host a model yourself and have it report to Verity.</dd></div>
         <div><dt>Working together</dt><dd>Invite your team to a workspace with a link. Everyone sees the same models and results.</dd></div>
       </dl>
@@ -143,7 +144,7 @@ verity.<b>assemble</b>(
   </section>
 </main>
 
-<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><span><a href="/credits.html">Credits</a> &nbsp; <a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></span></div></footer>
+<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><span><a href="/credits">Credits</a> &nbsp; <a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></span></div></footer>
 
 <script>
 const copy = {

@@ -10,10 +10,11 @@
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#0b1012">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="preload" href="/fonts/plex-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
+<link rel="canonical" href="https://veritydeploy.app/docs">
+<script>if (/\.html$/.test(location.pathname)) history.replaceState(null, "", location.pathname.replace(/(index)?\.html$/, "") + location.search + location.hash)</script>
 <script>document.documentElement.classList.add("js", "has-scene")</script>
 </head>
 <body>
@@ -22,10 +23,10 @@
   <button class="menu" type="button" aria-expanded="false" aria-controls="links">Menu</button>
   <nav id="links" aria-label="Main">
     <a href="/#how">How it works</a>
-    <a href="/models.html">Model types</a>
-    <a href="/training.html">Training</a>
-    <a href="/roadmap.html">Roadmap</a>
-    <a href="/docs.html" aria-current="page">Docs</a>
+    <a href="/models">Model types</a>
+    <a href="/training">Training</a>
+    <a href="/roadmap">Roadmap</a>
+    <a href="/docs" aria-current="page">Docs</a>
     <a href="https://github.com/Koustav-github/Verity">GitHub</a>
   </nav>
 </header>
@@ -248,7 +249,7 @@ answer = response.json()</code></pre>
           <li><strong>Trained on an array:</strong> send each row as a list of numbers in the training order.</li>
         </ul>
         <p><code>probabilities</code> is <code>null</code> for models that don’t produce them.</p>
-        <div class="heads-up"><p>Requests use a person’s login for now. Credentials made for apps are <a href="/roadmap.html">planned before public launch</a>.</p></div>
+        <div class="heads-up"><p>Requests use a person’s login for now. Credentials made for apps are <a href="/roadmap">planned before public launch</a>.</p></div>
       </section>
 
       <section id="outcomes">
@@ -276,7 +277,7 @@ answer = response.json()</code></pre>
           </tbody>
         </table>
         <p>Alerts appear on the version’s page and are emailed to the <code>alert_email</code> you set. If nobody reports outcomes, Verity can’t tell you that quality has dropped.</p>
-        <p>After a quality alert, <a href="/training.html">retrain and upload a new version</a>.</p>
+        <p>After a quality alert, <a href="/training">retrain and upload a new version</a>.</p>
       </section>
 
       <section id="own">
@@ -353,7 +354,7 @@ npm run dev</code></pre>
   </div>
 </main>
 
-<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><span><a href="/credits.html">Credits</a> &nbsp; <a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></span></div></footer>
+<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><span><a href="/credits">Credits</a> &nbsp; <a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></span></div></footer>
 <script>
 document.querySelectorAll(".guide pre").forEach((pre) => {
   pre.tabIndex = 0;
