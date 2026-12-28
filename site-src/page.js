@@ -18,3 +18,43 @@ function fold(open) {
 menu.addEventListener("click", () => fold(!head.classList.contains("open")));
 head.querySelector("nav").addEventListener("click", (e) => e.target.closest("a") && fold(false));
 addEventListener("keydown", (e) => e.key === "Escape" && fold(false));
+
+/* One pill slides between a list's links: to the one being pointed at or tabbed to, then home to
+   the current one. It stretches as it goes and settles with a bounce. */
+function glide(list) {
+  const links = [...list.querySelectorAll("a")], pill = document.createElement(list.matches("ol") ? "li" : "span");
+  const home = () => links.find((a) => a.hasAttribute("aria-current"));
+  let on = null, held = false;
+  pill.className = "pill";
+  pill.setAttribute("aria-hidden", "true");
+  list.prepend(pill);
+  list.classList.add("glides");
+  function go(link, jump) {
+    links.forEach((a) => a.classList.toggle("lit", a === link));
+    pill.classList.toggle("on", !!link);
+    if (!link) return void (on = null);
+    if (!link.offsetWidth) return; // the menu is folded away
+    const slides = on && !jump, moved = on !== link, down = on && on.offsetTop !== link.offsetTop;
+    pill.style.transition = slides ? "" : "none";
+    pill.style.translate = `${link.offsetLeft}px ${link.offsetTop}px`;
+    pill.style.width = `${link.offsetWidth}px`;
+    pill.style.height = `${link.offsetHeight}px`;
+    if (!slides) pill.offsetWidth; // take up the place before moving again
+    pill.style.transition = "";
+    if (moved && !calm.matches) {
+      const long = down ? "0.94 1.25" : "1.16 0.74", squat = down ? "1.04 0.88" : "0.94 1.12";
+      pill.animate(slides ? { scale: ["1", long, squat, "1.02 0.97", "1"], offset: [0, 0.3, 0.6, 0.82, 1] } : { scale: ["0.6", "1.1", "0.97", "1"] }, { duration: 520, easing: "ease-out" });
+      if (held) link.animate({ translate: ["0", "0 -3px", "0 1px", "0"] }, { duration: 420, easing: "ease-out" });
+    }
+    on = link;
+  }
+  const hold = (link) => { held = true; go(link); }, release = () => { held = false; go(home()); };
+  list.addEventListener("pointerover", (e) => e.pointerType === "mouse" && e.target.closest("a") && hold(e.target.closest("a")));
+  list.addEventListener("pointerleave", release);
+  list.addEventListener("focusin", (e) => e.target.matches("a:focus-visible") && hold(e.target));
+  list.addEventListener("focusout", release);
+  new ResizeObserver(() => go(held ? on : home(), true)).observe(list);
+  new MutationObserver(() => held || go(home())).observe(list, { subtree: true, attributeFilter: ["aria-current"] });
+  go(home());
+}
+document.querySelectorAll(".top nav, .contents ol").forEach(glide);

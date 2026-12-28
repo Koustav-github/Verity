@@ -42,8 +42,8 @@ a { color: inherit; text-underline-offset: 0.2em; }
 
 /* Stays at the top of the screen while the page scrolls under it. Its contents line up with the page's. */
 .top { position: fixed; inset: 0.75rem 0 auto; z-index: 10; width: min(100% - 1rem, 71.5rem); display: flex; align-items: center; gap: 1.5rem; padding: 0.55rem 0.75rem; }
-@media (min-width: 76rem) { .top { width: 72.5rem; padding-inline: 1.25rem; } }
-.top::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 1.25rem; background: var(--glass); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: var(--rim), 0 0.75rem 2rem rgb(0 0 0 / 0.28); transition: background-color 200ms; }
+@media (min-width: 76rem) { .top { width: 72.5rem; padding-inline: 1.25rem 0.6rem; } }
+.top::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 2rem; background: var(--glass); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: var(--rim), 0 0.75rem 2rem rgb(0 0 0 / 0.28); transition: background-color 200ms; }
 /* A little denser over text, so the links stay easy to read. */
 .top.solid::before { --frost: blur(18px) saturate(1.5); background: rgb(34 47 51 / 0.74); }
 .top.open::before { background: rgb(32 44 48 / 0.88); }
@@ -51,8 +51,20 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .menu { display: none; }
 .brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; font-size: 1.25rem; text-decoration: none; }
 .brand img { height: 2.75rem; width: auto; }
-.top nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
-.top nav a[aria-current] { font-weight: 600; text-decoration-thickness: 3px; }
+.brand img { transition: rotate 600ms cubic-bezier(0.3, 2.4, 0.5, 1); }
+.brand:hover img { rotate: -10deg; }
+.top nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 0.25rem 0.1rem; }
+.top nav, .contents ol { position: relative; isolation: isolate; }
+.top nav a, .contents a { border-radius: 2rem; text-decoration: none; transition: color 160ms, scale 200ms; }
+.top nav a { padding: 0.45rem 0.75rem; }
+.top nav a:active, .contents a:active { scale: 0.93; }
+.top nav a[aria-current], .top nav a.lit { background: var(--teal); color: var(--ground); }
+/* page.js adds the pill, which then takes over from the link's own background. */
+.top nav.glides a, .top nav.glides a.lit { background: none; }
+.top nav.glides a:not(.lit) { color: var(--ink); }
+.pill { position: absolute; z-index: -1; left: 0; top: 0; border-radius: 2rem; opacity: 0; background: var(--teal); box-shadow: 0 0.25rem 1rem rgb(95 211 184 / 0.3); pointer-events: none; transition: translate 460ms cubic-bezier(0.3, 1.5, 0.5, 1), width 460ms cubic-bezier(0.3, 1.35, 0.5, 1), height 460ms, opacity 160ms; }
+.pill.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .pill, .brand img, .top nav a, .contents a { transition: none; } .brand:hover img { rotate: none; } }
 
 .hero {
   display: grid;
@@ -263,11 +275,11 @@ html:not(.has-scene) main { padding-top: 5.5rem; }
   .has-scene .panel.hero { align-items: flex-start; padding-block: 7rem 3rem; }
   .has-scene .story li .words { display: block; }
   .has-scene .story li .words > p:nth-child(2) { margin-top: 1rem; }
-  .js .menu { display: block; margin-left: auto; padding: 0.45rem 1rem; background: var(--raised); color: var(--ink); border: 1px solid var(--line); border-radius: 0.5rem; font: 500 1rem/1.5 "Verity", sans-serif; cursor: pointer; }
+  .js .menu { display: block; margin-left: auto; padding: 0.45rem 1rem; background: var(--raised); color: var(--ink); border: 1px solid var(--line); border-radius: 2rem; font: 500 1rem/1.5 "Verity", sans-serif; cursor: pointer; }
   .js .top nav { display: none; }
   .js .top { flex-wrap: wrap; row-gap: 0.75rem; }
   .js .top.open nav { display: grid; width: 100%; margin: 0; gap: 0; }
-  .js .top.open nav a { padding: 0.65rem 0; }
+  .js .top.open nav a { padding: 0.65rem 0.9rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .view canvas { transition: none; }
@@ -279,10 +291,17 @@ html:not(.has-scene) main { padding-top: 5.5rem; }
 
 /* Docs */
 .docs { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: clamp(2rem, 6vw, 5rem); padding-block: clamp(2.5rem, 6vw, 4.5rem) clamp(4rem, 9vw, 7rem); }
-.contents { position: sticky; top: 6.5rem; align-self: start; max-height: calc(100vh - 8rem); overflow-y: auto; padding: 0.75rem; border-radius: 1.25rem; background: var(--glass); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: var(--rim); }
-.contents ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
-.contents a { display: block; padding: 0.3rem 0.75rem; border-radius: 0.4rem; color: var(--soft); text-decoration: none; }
-.contents a:hover { color: var(--ink); }
+.contents { position: sticky; top: 6.5rem; align-self: start; display: flex; flex-direction: column; max-height: calc(100vh - 8rem); padding: 0.75rem; border-radius: 1.9rem; background: var(--glass); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: var(--rim); }
+/* Scrolls without a scrollbar. Its links fade out at an edge that has more beyond it. */
+.contents ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; min-height: 0; overflow-y: auto; scrollbar-width: none; --above: 0rem; --below: 0rem; -webkit-mask: linear-gradient(transparent, #000 var(--above), #000 calc(100% - var(--below)), transparent); mask: linear-gradient(transparent, #000 var(--above), #000 calc(100% - var(--below)), transparent); }
+.contents ol::-webkit-scrollbar { display: none; }
+.contents ol.above { --above: 2.5rem; }
+.contents ol.below { --below: 2.5rem; }
+.contents a:focus-visible { outline-offset: -3px; }
+.contents a { display: block; padding: 0.3rem 0.85rem; color: var(--soft); }
+.contents a:hover, .contents a.lit { color: var(--ink); }
+.contents ol.glides a[aria-current] { background: none; }
+.contents .pill { background: rgb(235 241 238 / 0.13); box-shadow: none; }
 .contents a[aria-current] { background: rgb(235 241 238 / 0.1); color: var(--ink); font-weight: 500; }
 .guide > section { scroll-margin-top: 6.5rem; }
 .pilot { scroll-margin-top: 5.5rem; }
@@ -318,6 +337,7 @@ html:not(.has-scene) main { padding-top: 5.5rem; }
 @media (max-width: 52rem) {
   .docs { grid-template-columns: minmax(0, 1fr); }
   .contents { position: static; max-height: none; }
+  .contents ol { overflow: visible; }
   .contents ol { grid-template-columns: 1fr 1fr; }
   .guide table.stack, .guide .stack tbody, .guide .stack tr, .guide .stack th, .guide .stack td { display: block; }
   .guide .stack thead { display: none; }

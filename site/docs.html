@@ -49,7 +49,7 @@
 
   <div class="wrap docs">
     <nav class="contents" aria-label="On this page">
-      <ol>
+      <ol data-lenis-prevent>
         <li><a href="#overview">How it fits together</a></li>
         <li><a href="#start">Before you start</a></li>
         <li><a href="#account">Create an account</a></li>
@@ -374,10 +374,24 @@ document.querySelectorAll(".guide pre").forEach((pre) => {
 });
 const links = new Map([...document.querySelectorAll(".contents a")].map((a) => [a.hash.slice(1), a]));
 const sections = [...links.keys()].map((id) => document.getElementById(id));
+const list = document.querySelector(".contents ol");
+function fade() {
+  list.classList.toggle("above", list.scrollTop > 4);
+  list.classList.toggle("below", list.scrollTop + list.clientHeight < list.scrollHeight - 4);
+}
+let current = null;
 function mark() {
   const now = sections.findLast((s) => s.getBoundingClientRect().top < innerHeight * 0.35) ?? sections[0];
+  if (now === current) return;
+  current = now;
   links.forEach((a, id) => (id === now.id ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+  // Keep the current section in sight when the list is longer than the screen.
+  const a = links.get(now.id).getBoundingClientRect(), box = list.getBoundingClientRect();
+  list.scrollTop += a.top + a.height / 2 - box.top - box.height / 2;
+  fade();
 }
+list.addEventListener("scroll", fade, { passive: true });
+addEventListener("resize", fade);
 addEventListener("scroll", mark, { passive: true });
 mark();
 </script>
