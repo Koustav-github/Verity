@@ -97,6 +97,11 @@ class SupabaseAccountStore:
         )
         return bool(result.data)
 
+    def end_reset_links(self, *, user_id):
+        self.client.table("email_token").update({"used_at": _now()}).eq("user_id", user_id).eq(
+            "purpose", "reset"
+        ).is_("used_at", "null").execute()
+
     def save_refresh_token(self, *, user_id, family_id, token_hash, expires_at):
         self.client.table("refresh_token").insert(
             {

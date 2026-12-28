@@ -44,7 +44,7 @@ def get_current_user(
     if scheme.lower() != "bearer" or not token:
         raise _unauthorized()
     try:
-        user_id = security.decode_access_token(token)
+        user_id, issued_at = security.read_access_token(token)
     except security.InvalidToken:
         raise _unauthorized() from None
 
@@ -52,5 +52,7 @@ def get_current_user(
     # when its token happens to expire.
     user = accounts.find_user(user_id=user_id)
     if user is None or user.get("email_verified_at") is None:
+        raise _unauthorized()
+    if security.issued_before_reset(user, issued_at):
         raise _unauthorized()
     return user

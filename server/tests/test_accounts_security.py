@@ -110,3 +110,16 @@ def test_new_opaque_token_stores_only_the_hash():
     assert raw != token_hash
     assert security.hash_token(raw) == token_hash
     assert len(raw) >= 40
+
+
+def test_access_token_records_when_it_was_issued():
+    before = datetime.now(timezone.utc)
+    user_id, issued_at = security.read_access_token(security.create_access_token("usr_1"))
+
+    assert user_id == "usr_1"
+    assert before - timedelta(milliseconds=1) <= issued_at <= datetime.now(timezone.utc)
+
+
+def test_token_that_does_not_say_when_it_was_issued_is_rejected():
+    with pytest.raises(security.InvalidToken):
+        security.read_access_token(_mint())

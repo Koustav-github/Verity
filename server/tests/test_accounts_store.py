@@ -103,3 +103,12 @@ def test_invite_listing_never_selects_the_token_hash():
     store.list_invites(workspace_id="ws_1")
 
     assert "token_hash" not in client.calls[0][2]
+
+
+def test_ending_reset_links_only_touches_that_users_unused_reset_links():
+    store, client = _store()
+
+    store.end_reset_links(user_id="usr_1")
+
+    assert client.calls[0][0] == "email_token"
+    assert client.calls[0][3] == [("user_id", "usr_1"), ("purpose", "reset"), ("used_at", None)]

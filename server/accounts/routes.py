@@ -199,14 +199,25 @@ def _send_verification(accounts, mailer, *, user, password_hash, full_name, next
     )
 
 
-def _session_response(accounts, response, user, *, family_id=None, client=None):
+def _session_response(accounts, response, user, *, ended, family_id=None, client=None):
+    """Start or continue a session for `user`, the row the caller checked. Raises `ended` if a
+    password reset overtook the request."""
+    family_id = family_id or f"fam_{uuid.uuid4().hex}"
     raw, token_hash = security.new_opaque_token()
     accounts.save_refresh_token(
         user_id=user["id"],
-        family_id=family_id or f"fam_{uuid.uuid4().hex}",
+        family_id=family_id,
         token_hash=token_hash,
         expires_at=_from_now(days=REFRESH_TOKEN_DAYS),
     )
+    # These writes can't share a transaction, so a password reset could land between the caller's
+    # checks and the insert just made, and "every session ends here" would miss this one.
+    latest = accounts.find_user(user_id=user["id"])
+    if latest is None or any(
+        latest.get(field) != user.get(field) for field in ("password_hash", "sessions_revoked_at")
+    ):
+        accounts.revoke_refresh_family(family_id=family_id)
+        raise ended
     body = {
         "access_token": security.create_access_token(user["id"]),
         "token_type": "bearer",
@@ -372,14 +383,15 @@ def login(
         valid = False
     else:
         valid = security.verify_password(body.password, user["password_hash"])
+    invalid = _error(401, "invalid_credentials", "Wrong email or password.")
     if not valid:
-        raise _error(401, "invalid_credentials", "Wrong email or password.")
+        raise invalid
     limiter.release(limits)
     # Only after the password checked out, so this can't be used to probe who has signed up.
     if not user.get("email_verified_at"):
         raise _error(403, "email_not_verified", "Verify your email before logging in.")
 
-    return _session_response(accounts, response, user, client=body.client)
+    return _session_response(accounts, response, user, ended=invalid, client=body.client)
 
 
 @router.post("/auth/refresh")
@@ -409,8 +421,7 @@ def refresh(
         raise expired
     # Compared against the stamp rather than relying on revoked_at, because the copy of the
     # token read above may predate a reset that has since landed.
-    ended_at = user.get("sessions_revoked_at")
-    if ended_at and datetime.fromisoformat(token["created_at"]) <= datetime.fromisoformat(ended_at):
+    if security.issued_before_reset(user, datetime.fromisoformat(token["created_at"])):
         raise expired
 
     if token["revoked_at"] is not None:
@@ -425,24 +436,17 @@ def refresh(
     else:
         accounts.revoke_refresh_token(token_id=token["id"])
 
-    session = _session_response(
+    return _session_response(
         accounts,
         response,
         user,
+        ended=expired,
         family_id=token["family_id"],
         # Only a caller that already held the token gets it back in readable form. A browser's
         # token lives in an HttpOnly cookie precisely so page script can't read it, and asking
         # for "sdk" here must not hand it over.
         client=body.client if token_from_body else None,
     )
-
-    # These writes can't share a transaction, so a password reset could land between the checks
-    # above and the insert just made, and "every session ends here" would miss this one.
-    latest = accounts.find_user(user_id=user["id"])
-    if latest is None or latest.get("sessions_revoked_at") != user.get("sessions_revoked_at"):
-        accounts.revoke_refresh_family(family_id=token["family_id"])
-        raise expired
-    return session
 
 
 @router.post("/auth/logout")
@@ -522,9 +526,17 @@ def reset_password(
         raise invalid
 
     user_id = token["user_id"]
+    user = accounts.find_user(user_id=user_id)
+    # Read after the link is used up, so another reset that finished first is always seen.
+    if user is None or security.issued_before_reset(
+        user, datetime.fromisoformat(token["created_at"])
+    ):
+        raise invalid
+    # Any other link still in an inbox would let whoever holds it undo this reset.
+    accounts.end_reset_links(user_id=user_id)
     accounts.update_password(user_id=user_id, password_hash=security.hash_password(body.password))
     # Receiving this link proves the same thing a verification link does.
-    if not accounts.find_user(user_id=user_id).get("email_verified_at"):
+    if not user.get("email_verified_at"):
         accounts.mark_email_verified(user_id=user_id)
     # A reset is often because someone else got in. Whatever sessions exist end here.
     accounts.revoke_all_refresh_tokens(user_id=user_id)

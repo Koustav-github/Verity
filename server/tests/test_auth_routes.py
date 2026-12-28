@@ -937,3 +937,94 @@ def test_access_token_module_is_what_the_routes_use(client, env):
     token = _login(client).json()["access_token"]
 
     assert security.decode_access_token(token).startswith("usr_")
+
+
+def test_an_access_token_from_before_a_reset_stops_working(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    old = _login(client).json()["access_token"]
+    assert client.get("/me", headers={"Authorization": f"Bearer {old}"}).status_code == 200
+    client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+    new_password = "a brand new password"
+    client.post("/auth/reset-password", json={"token": mailer.token(), "password": new_password})
+
+    fresh = _login(client, password=new_password).json()["access_token"]
+
+    assert client.get("/me", headers={"Authorization": f"Bearer {old}"}).status_code == 401
+    assert client.get("/me", headers={"Authorization": f"Bearer {fresh}"}).status_code == 200
+
+
+def test_a_login_that_loses_a_race_with_a_password_reset_does_not_survive_it(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    real_save = store.save_refresh_token
+
+    def reset_lands_mid_login(**kwargs):
+        # The old password has already checked out. The reset commits before the insert.
+        store.update_password(
+            user_id=kwargs["user_id"], password_hash=security.hash_password("a brand new password")
+        )
+        store.revoke_all_refresh_tokens(user_id=kwargs["user_id"])
+        real_save(**kwargs)
+
+    store.save_refresh_token = reset_lands_mid_login
+
+    response = _login(client)
+
+    store.save_refresh_token = real_save
+    assert response.status_code == 401
+    assert "set-cookie" not in response.headers
+    assert not any(row["revoked_at"] is None for row in store.refresh_tokens.values())
+
+
+def test_a_reset_ends_every_other_reset_link(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+    unused = mailer.token()
+    client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+    client.post(
+        "/auth/reset-password", json={"token": mailer.token(), "password": "a brand new password"}
+    )
+
+    response = client.post(
+        "/auth/reset-password", json={"token": unused, "password": "an intruders password"}
+    )
+
+    assert response.status_code == 400
+    assert all(r["used_at"] for r in store.email_tokens.values() if r["purpose"] == "reset")
+    assert _login(client, password="a brand new password").status_code == 200
+
+
+def test_a_reset_link_read_just_before_another_reset_is_refused(client, env):
+    store, mailer, _ = env
+    _verified_user(client, mailer)
+    client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+    real_consume = store.consume_email_token
+
+    def another_reset_lands_first(**kwargs):
+        user = store.find_user_by_email(email="alice@example.com")
+        store.revoke_all_refresh_tokens(user_id=user["id"])
+        return real_consume(**kwargs)
+
+    store.consume_email_token = another_reset_lands_first
+
+    response = client.post(
+        "/auth/reset-password", json={"token": mailer.token(), "password": "an intruders password"}
+    )
+
+    store.consume_email_token = real_consume
+    assert response.status_code == 400
+    assert _login(client).status_code == 200
+
+
+def test_a_reset_requested_after_a_reset_still_works(client, env):
+    _, mailer, _ = env
+    _verified_user(client, mailer)
+    for new_password in ("a brand new password", "a second new password"):
+        client.post("/auth/forgot-password", json={"email": "alice@example.com"})
+        response = client.post(
+            "/auth/reset-password", json={"token": mailer.token(), "password": new_password}
+        )
+        assert response.status_code == 200
+    assert _login(client, password="a second new password").status_code == 200

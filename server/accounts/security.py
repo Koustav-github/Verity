@@ -65,6 +65,9 @@ def create_access_token(user_id):
             "iss": _ISSUER,
             "sub": user_id,
             "iat": now,
+            # iat only has whole seconds, too coarse to tell a login just before a password
+            # reset from one just after it.
+            "iat_us": int(now.timestamp() * 1_000_000),
             "exp": now + timedelta(seconds=ACCESS_TOKEN_SECONDS),
         },
         os.environ["VERITY_JWT_SECRET"],
@@ -72,18 +75,31 @@ def create_access_token(user_id):
     )
 
 
-def decode_access_token(token):
+def read_access_token(token):
+    """Who the token is for, and when it was issued."""
     try:
         claims = jwt.decode(
             token,
             os.environ["VERITY_JWT_SECRET"],
             algorithms=[_ALGORITHM],
             issuer=_ISSUER,
-            options={"require": ["exp", "sub", "iss"]},
+            options={"require": ["exp", "sub", "iss", "iat_us"]},
         )
-    except jwt.PyJWTError as exc:
+        issued_at = datetime.fromtimestamp(claims["iat_us"] / 1_000_000, timezone.utc)
+    except (jwt.PyJWTError, TypeError, ValueError, OverflowError, OSError) as exc:
         raise InvalidToken(str(exc)) from exc
-    return claims["sub"]
+    return claims["sub"], issued_at
+
+
+def decode_access_token(token):
+    return read_access_token(token)[0]
+
+
+def issued_before_reset(user, issued_at):
+    """Whether something issued to this person predates their last password reset, which ends
+    everything that came before it."""
+    ended_at = user.get("sessions_revoked_at")
+    return bool(ended_at) and issued_at <= datetime.fromisoformat(ended_at)
 
 
 def hash_token(raw):

@@ -74,6 +74,7 @@ class FakeAccountStore:
             "pending_password_hash": pending_password_hash,
             "pending_full_name": pending_full_name,
             "used_at": None,
+            "created_at": _now(),
         }
 
     def find_email_token(self, *, token_hash, purpose):
@@ -88,6 +89,15 @@ class FakeAccountStore:
             return False
         row["used_at"] = _now()
         return True
+
+    def end_reset_links(self, *, user_id):
+        for row in self.email_tokens.values():
+            if (
+                row["user_id"] == user_id
+                and row["purpose"] == "reset"
+                and row["used_at"] is None
+            ):
+                row["used_at"] = _now()
 
     def save_refresh_token(self, *, user_id, family_id, token_hash, expires_at):
         token_id = f"rt_{uuid.uuid4().hex}"
