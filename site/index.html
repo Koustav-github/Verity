@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verity: from trained model to monitored endpoint</title>
+<meta name="description" content="Verity tests your trained machine learning model, versions it, serves it in its own container and alerts you when it gets worse. For scikit-learn, XGBoost and LightGBM.">
+<meta property="og:title" content="Verity: from trained model to monitored endpoint">
+<meta property="og:description" content="Tests, versions, serves and watches your machine learning models.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#ebf7f3">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root {
+  --mint: #ebf7f3;
+  --mint-deep: #cfe9e1;
+  --black: #000;
+  --slate: #3d4f4a;
+  --teal: #2a9d84;
+  --teal-text: #14705c;
+  --red: #b3261e;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--mint);
+  color: var(--black);
+  font: 400 1.0625rem/1.6 "IBM Plex Sans", system-ui, sans-serif;
+}
+.wrap { width: min(100% - 2.5rem, 70rem); margin-inline: auto; }
+h1, h2 {
+  margin: 0;
+  font-family: "IBM Plex Sans Condensed", "IBM Plex Sans", sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+h1 { font-size: clamp(2.6rem, 6vw, 4.5rem); line-height: 1; }
+h2 { font-size: clamp(1.9rem, 3.6vw, 2.75rem); line-height: 1.08; }
+h3 { margin: 0; font-size: 1.1875rem; line-height: 1.35; }
+p { margin: 0; max-width: 62ch; }
+a { color: inherit; text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+
+.top { display: flex; align-items: center; gap: 1.5rem; padding-block: 1.25rem; }
+.brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; font-size: 1.25rem; text-decoration: none; }
+.brand img { height: 2.75rem; width: auto; }
+.top nav { margin-left: auto; display: flex; gap: 1.5rem; }
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 4.5rem);
+  align-items: center;
+  padding-block: clamp(2rem, 6vw, 5rem) clamp(3.5rem, 8vw, 6.5rem);
+}
+.hero > div:first-child p { margin-top: 1.5rem; font-size: 1.1875rem; color: var(--slate); max-width: 46ch; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 2rem; }
+.button {
+  display: inline-block;
+  padding: 0.8rem 1.4rem;
+  background: var(--black);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 0.5rem;
+}
+.button:hover { background: var(--teal-text); }
+
+.report { background: #fff; border-radius: 1.25rem; padding: clamp(1.25rem, 3vw, 2rem); }
+.switch { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; padding: 0.25rem; background: var(--mint); border-radius: 0.65rem; }
+.switch button {
+  padding: 0.6rem; border: 0; border-radius: 0.45rem; background: transparent;
+  color: var(--slate); font: inherit; font-weight: 500; cursor: pointer;
+}
+.switch button[aria-pressed="true"] { background: var(--black); color: #fff; }
+.verdict { display: flex; align-items: center; gap: 1rem; min-height: 6.5rem; margin-top: 1rem; }
+.verdict svg { flex: none; width: 5.25rem; height: 4.5rem; }
+.verdict path { fill: none; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.verdict strong { display: block; font: 700 2rem/1.1 "IBM Plex Sans Condensed", sans-serif; }
+.verdict span { display: block; margin-top: 0.25rem; line-height: 1.4; color: var(--slate); }
+.draw path { animation: draw 420ms ease-out both; }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+table { width: 100%; margin-top: 0.75rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 0.55rem 0; text-align: right; font-weight: 400; border-top: 1px solid var(--mint-deep); }
+th:first-child { text-align: left; }
+thead th { border-top: 0; color: var(--slate); font-size: 0.9375rem; }
+td { white-space: nowrap; }
+td.bad { color: var(--red); font-weight: 600; }
+.note { margin-top: 1rem; font-size: 0.9375rem; color: var(--slate); }
+
+.code { background: var(--black); color: #fff; padding-block: clamp(3.5rem, 8vw, 6rem); }
+.code .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: center; }
+.code p { margin-top: 1.25rem; color: #c5d8d2; }
+pre { margin: 0; overflow-x: auto; font: 400 1rem/1.75 "IBM Plex Mono", ui-monospace, monospace; }
+pre b { font-weight: 500; color: #63d4ba; }
+
+.steps { padding-block: clamp(4rem, 9vw, 7rem); }
+.steps ol { list-style: none; margin: 3rem 0 0; padding: 0; counter-reset: s; }
+.steps li {
+  counter-increment: s; position: relative;
+  display: grid; grid-template-columns: 3.5rem minmax(0, 17rem) minmax(0, 1fr);
+  gap: 0 1.5rem; padding-bottom: 2.5rem;
+}
+.steps li:last-child { padding-bottom: 0; }
+.steps li::before {
+  content: counter(s); z-index: 1;
+  display: grid; place-items: center; width: 2.75rem; height: 2.75rem;
+  border-radius: 50%; background: var(--teal-text); color: #fff; font-weight: 600;
+}
+.steps li:not(:last-child)::after {
+  content: ""; position: absolute; left: 1.25rem; top: 0; bottom: 0; width: 0.25rem; background: var(--mint-deep);
+}
+.steps h3 { padding-top: 0.55rem; }
+.steps li p { padding-top: 0.45rem; color: var(--slate); }
+
+.fit { background: var(--mint-deep); padding-block: clamp(3.5rem, 8vw, 6rem); }
+.fit .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2rem clamp(2rem, 5vw, 4.5rem); }
+.fit dl { margin: 0; display: grid; gap: 1.5rem; }
+.fit dt { font-weight: 600; }
+.fit dd { margin: 0.15rem 0 0; max-width: 62ch; color: var(--slate); }
+
+.pilot { padding-block: clamp(4rem, 9vw, 7rem); }
+.pilot p { margin-top: 1.25rem; font-size: 1.1875rem; color: var(--slate); }
+footer { padding-block: 1.75rem; border-top: 1px solid var(--mint-deep); color: var(--slate); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; justify-content: space-between; }
+
+@media (max-width: 52rem) {
+  .hero, .code .wrap, .fit .wrap { grid-template-columns: minmax(0, 1fr); }
+  .steps li { grid-template-columns: 2.75rem minmax(0, 1fr); }
+  .steps li p { grid-column: 2; }
+  pre { font-size: 0.875rem; }
+}
+@media (max-width: 30rem) { .top nav a:first-child { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .draw path { animation: none; }
+}
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="#top"><img src="logo.png" alt="">Verity</a>
+  <nav aria-label="Main">
+    <a href="#how">How it works</a>
+    <a href="https://github.com/Koustav-github/Verity">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="wrap hero">
+    <div>
+      <h1>Your model is trained. Let’s get it live.</h1>
+      <p>Verity tests your model, keeps every version, serves it from its own container and tells you when it starts getting worse. You don’t have to write a Dockerfile.</p>
+      <div class="actions">
+        <a class="button" href="#pilot">Become a pilot team</a>
+        <a href="#how">See how it works</a>
+      </div>
+    </div>
+
+    <div class="report">
+      <div class="switch" role="group" aria-label="Example model version">
+        <button type="button" data-v="pass" aria-pressed="true">Version 3</button>
+        <button type="button" data-v="fail" aria-pressed="false">Version 4</button>
+      </div>
+      <div id="result" aria-live="polite">
+        <div class="verdict">
+          <svg viewBox="0 0 100 84" aria-hidden="true"><path id="mark" pathLength="1" stroke="#2a9d84" d="M10 46 L36 70 L90 12"/></svg>
+          <div><strong id="word">Passed</strong><span id="why">Promoted, and ready for the workspace owner to deploy.</span></div>
+        </div>
+        <table>
+          <thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Limit</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Accuracy</th><td data-pass="0.94" data-fail="0.81">0.94</td><td>min 0.90</td></tr>
+            <tr><th scope="row">F1 score</th><td data-pass="0.92" data-fail="0.77">0.92</td><td>min 0.88</td></tr>
+            <tr><th scope="row">Latency (p95)</th><td data-pass="12 ms" data-fail="14 ms" data-ok>12 ms</td><td>max 100 ms</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Example of a customer churn model. Numbers are illustrative.</p>
+    </div>
+  </section>
+
+  <section class="code">
+    <div class="wrap">
+      <div>
+        <h2>One call from your notebook</h2>
+        <p>Hand over the model and some labelled test data. Verity works out the framework and the task, runs the checks and sends back the result.</p>
+      </div>
+<pre tabindex="0" aria-label="Python example"><code>import verity
+
+verity.<b>assemble</b>(
+    model,
+    workspace="growth-team",
+    name="churn",
+    X_test=X_test,
+    y_test=y_test,
+)</code></pre>
+    </div>
+  </section>
+
+  <section class="wrap steps" id="how">
+    <h2>What happens to your model</h2>
+    <ol>
+      <li><h3>Verity identifies it</h3><p>It reads the framework, the task and the inputs the model expects, so you don’t fill in a form.</p></li>
+      <li><h3>It has to pass</h3><p>Verity picks measures that suit the task and scores the model on your test data. Speed and memory count as well as accuracy.</p></li>
+      <li><h3>The version is recorded</h3><p>A version that passes is promoted, with its scores kept beside it. One that fails is held back, and you can see which check it missed.</p></li>
+      <li><h3>The owner deploys it</h3><p>One click builds a container with the library versions you trained with, and puts the model behind its own endpoint.</p></li>
+      <li><h3>Verity keeps watching</h3><p>It tracks errors and response times as requests arrive. Send back the real outcomes and it checks accuracy too, then emails you if something slips.</p></li>
+    </ol>
+  </section>
+
+  <section class="fit">
+    <div class="wrap">
+      <h2>Made for small data teams</h2>
+      <dl>
+        <div><dt>Who it’s for</dt><dd>Teams with models worth using and nobody whose full-time job is deploying them.</dd></div>
+        <div><dt>What it supports today</dt><dd>Models for tabular data, built with scikit-learn, XGBoost or LightGBM. Deep learning and language models aren’t supported yet.</dd></div>
+        <div><dt>Where models run</dt><dd>In containers on AWS Fargate. You can also host a model yourself and have it report to Verity.</dd></div>
+        <div><dt>Working together</dt><dd>Invite your team to a workspace with a link. Everyone sees the same models and results.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="wrap pilot" id="pilot">
+    <h2>Got a model that never left the notebook?</h2>
+    <p>Verity is in early access. We’re looking for a few pilot teams and will work with you to get one real model running. Tell us what it predicts and which library you used.</p>
+    <div class="actions">
+      <a class="button" href="mailto:verity.deploy.support@gmail.com?subject=Verity%20pilot">Email us about a pilot</a>
+      <span>verity.deploy.support@gmail.com</span>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></div></footer>
+
+<script>
+const copy = {
+  pass: ["Passed", "Promoted, and ready for the workspace owner to deploy.", "#2a9d84", "M10 46 L36 70 L90 12"],
+  fail: ["Held back", "Two checks missed. Version 3 stays in production.", "#b3261e", "M22 14 L78 70 M78 14 L22 70"],
+};
+const buttons = document.querySelectorAll(".switch button");
+buttons.forEach((button) => button.addEventListener("click", () => {
+  const v = button.dataset.v;
+  const [word, why, colour, d] = copy[v];
+  buttons.forEach((b) => b.setAttribute("aria-pressed", b === button));
+  document.getElementById("word").textContent = word;
+  document.getElementById("why").textContent = why;
+  const mark = document.getElementById("mark");
+  mark.setAttribute("stroke", colour);
+  mark.setAttribute("d", d);
+  document.querySelectorAll("td[data-pass]").forEach((td) => {
+    td.textContent = td.dataset[v];
+    td.classList.toggle("bad", v === "fail" && !("ok" in td.dataset));
+  });
+  const svg = mark.parentNode;
+  svg.classList.remove("draw");
+  svg.getBoundingClientRect();
+  svg.classList.add("draw");
+}));
+</script>
+</body>
+</html>
