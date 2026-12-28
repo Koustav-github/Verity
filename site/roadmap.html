@@ -8,7 +8,7 @@
 <meta property="og:title" content="Roadmap | Verity">
 <meta property="og:description" content="What Verity does today, what has to happen before public launch, and what comes after.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#ebf7f3">
+<meta name="theme-color" content="#0b1012">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,60 +17,66 @@
 </head>
 <body>
 <header class="wrap top">
-  <a class="brand" href="/"><img src="/logo.png" alt="">Verity</a>
+  <a class="brand" href="/"><img src="/logo-light.png" alt="">Verity</a>
   <nav aria-label="Main">
     <a href="/#how">How it works</a>
     <a href="/models.html">Model types</a>
     <a href="/training.html">Training</a>
     <a href="/roadmap.html" aria-current="page">Roadmap</a>
+    <a href="/docs.html">Docs</a>
     <a href="https://github.com/Koustav-github/Verity">GitHub</a>
   </nav>
 </header>
 
 <main>
-  <section class="wrap page-head">
-    <h1>Where Verity is going</h1>
-    <p>We want any trained model to reach production without weeks of setup. This is the order we plan to work in. It has no dates, and it may change as we learn from pilot teams.</p>
-  </section>
-  <section class="white section"><div class="wrap">
-    <div class="stage">
-      <div><h2>Working today</h2><p>For tabular models, from upload to monitoring.</p></div>
-      <dl class="plain">
+  <section class="story">
+    <div class="track" aria-hidden="true"><canvas></canvas></div>
+    <div class="panel hero"><div class="wrap"><div class="words">
+      <h1>Where Verity is going</h1>
+      <p>We want any trained model to reach production without weeks of setup. This is the order we plan to work in. It has no dates, and it may change as we learn from pilot teams.</p>
+    </div></div></div>
+    <ol>
+    <li class="panel"><div class="wrap"><div class="words">
+      <h2>Working today</h2>
+      <p>For tabular models, from upload to monitoring.</p>
+      <dl>
         <div><dt>Testing before release</dt><dd>Quality, speed and memory all count.</dd></div>
         <div><dt>Version history</dt><dd>Every version keeps the scores that got it promoted or held back.</dd></div>
         <div><dt>Serving</dt><dd>Each deployed version runs in its own container.</dd></div>
         <div><dt>Alerts</dt><dd>By email, when errors, response times or quality get worse.</dd></div>
         <div><dt>Shared workspaces</dt><dd>Teammates join with an invite link.</dd></div>
       </dl>
-    </div>
-  </div></section>
-  <section class="wrap section">
-    <div class="stage">
-      <div><h2>Before public launch</h2><p>Why we’re starting with pilot teams.</p></div>
-      <dl class="plain">
+    </div></div></li>
+    <li class="panel"><div class="wrap"><div class="words">
+      <h2>Before public launch</h2>
+      <p>Why we’re starting with pilot teams.</p>
+      <dl>
         <div><dt>Isolated testing</dt><dd>Each uploaded model needs to be opened in its own sealed environment before we accept uploads from anyone.</dd></div>
         <div><dt>Access for your apps</dt><dd>Your own software needs a secure credential to request predictions.</dd></div>
         <div><dt>Billing and usage limits</dt><dd>Deploying will be the part you pay for.</dd></div>
       </dl>
-    </div>
-    <div class="stage">
-      <div><h2>Next</h2><p>More tools and more kinds of model.</p></div>
-      <dl class="plain">
+    </div></div></li>
+    <li class="panel"><div class="wrap"><div class="words">
+      <h2>Next</h2>
+      <p>More tools and more kinds of model.</p>
+      <dl>
         <div><dt>Connections to tools you use</dt><dd>Starting with MLflow and your own file storage.</dd></div>
         <div><dt>Deep learning</dt><dd>Including models too large to copy around.</dd></div>
         <div><dt>Language models and RAG</dt><dd>Tested on whether their answers hold up.</dd></div>
         <div><dt>Reinforcement learning and agents</dt><dd>Tested by running the task itself.</dd></div>
       </dl>
-    </div>
-    <div class="stage">
-      <div><h2>Later</h2><p>More places to run, and more help when something goes wrong.</p></div>
-      <dl class="plain">
+    </div></div></li>
+    <li class="panel"><div class="wrap"><div class="words">
+      <h2>Later</h2>
+      <p>More places to run, and more help when something goes wrong.</p>
+      <dl>
         <div><dt>Kubernetes</dt><dd>Watch models in your own cluster without changing their code.</dd></div>
         <div><dt>Your own limits and channels</dt><dd>Set alert limits for each model and get alerts outside email.</dd></div>
         <div><dt>Help with retraining</dt><dd>Suggestions, and side-by-side trials of new versions. <a href="/training.html">Read about training</a>.</dd></div>
         <div><dt>Larger organizations</dt><dd>Single sign-on, detailed permissions and running inside your own cloud.</dd></div>
       </dl>
-    </div>
+    </div></div></li>
+    </ol>
   </section>
   <section class="fit"><div class="wrap">
     <h2>Help decide what comes first</h2>
@@ -79,7 +85,7 @@
   </div></section>
 </main>
 
-<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></div></footer>
-<script type="module" src="/js/page.js"></script>
+<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><span><a href="/credits.html">Credits</a> &nbsp; <a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></span></div></footer>
+<script type="module" src="/js/roadmap.js"></script>
 </body>
 </html>

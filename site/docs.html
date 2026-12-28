@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs | Verity</title>
+<meta name="description" content="How to use Verity: sign up, upload a model from Python, read its results, deploy it, request predictions and get alerts.">
+<meta property="og:title" content="Docs | Verity">
+<meta property="og:description" content="How to use Verity: sign up, upload a model from Python, read its results, deploy it, request predictions and get alerts.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0b1012">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="/"><img src="/logo-light.png" alt="">Verity</a>
+  <nav aria-label="Main">
+    <a href="/#how">How it works</a>
+    <a href="/models.html">Model types</a>
+    <a href="/training.html">Training</a>
+    <a href="/roadmap.html">Roadmap</a>
+    <a href="/docs.html" aria-current="page">Docs</a>
+    <a href="https://github.com/Koustav-github/Verity">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="story short">
+    <div class="track" aria-hidden="true"><canvas></canvas></div>
+    <div class="panel hero"><div class="wrap"><div class="words">
+      <h1>From notebook to live model</h1>
+      <p>This guide takes you through all of it: your account, your first upload, reading the result, deploying, asking for predictions and getting alerts.</p>
+      <div class="actions">
+        <a class="button" href="#start">Start here</a>
+        <a href="#predict">Go to predictions</a>
+      </div>
+    </div></div></div>
+  </section>
+
+  <div class="wrap docs">
+    <nav class="contents" aria-label="On this page">
+      <ol>
+        <li><a href="#overview">How it fits together</a></li>
+        <li><a href="#start">Before you start</a></li>
+        <li><a href="#account">Create an account</a></li>
+        <li><a href="#install">Install and log in</a></li>
+        <li><a href="#upload">Upload a model</a></li>
+        <li><a href="#result">Read the result</a></li>
+        <li><a href="#versions">Work with versions</a></li>
+        <li><a href="#deploy">Deploy</a></li>
+        <li><a href="#predict">Get predictions</a></li>
+        <li><a href="#outcomes">Report real outcomes</a></li>
+        <li><a href="#alerts">Alerts</a></li>
+        <li><a href="#own">Host it yourself</a></li>
+        <li><a href="#team">Work as a team</a></li>
+        <li><a href="#terminal">Use the terminal</a></li>
+        <li><a href="#problems">Fix common problems</a></li>
+        <li><a href="#local">Run Verity locally</a></li>
+      </ol>
+    </nav>
+
+    <div class="guide">
+      <section id="overview">
+        <h2>How it fits together</h2>
+        <p>You train the model. Verity handles what comes after. Each upload becomes a <strong>version</strong>, and a version has to pass its tests before anyone can deploy it.</p>
+        <svg class="path" viewBox="0 0 800 218" role="img" aria-label="You upload a model. Verity tests it. If it passes, it's promoted and the owner can deploy it. Requests and outcomes are watched, and alerts lead you back to training. If it fails, it's held back.">
+          <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#5fd3b8"/></marker><marker id="tip2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#f2b36b"/></marker></defs>
+          <g><rect x="1" y="56" width="130" height="64" rx="8"/><text x="66" y="84" text-anchor="middle">Upload</text><text class="small" x="66" y="104" text-anchor="middle">you</text></g>
+          <g><rect x="168" y="56" width="130" height="64" rx="8"/><text x="233" y="84" text-anchor="middle">Test</text><text class="small" x="233" y="104" text-anchor="middle">Verity</text></g>
+          <g><rect x="335" y="56" width="130" height="64" rx="8"/><text x="400" y="84" text-anchor="middle">Promote</text><text class="small" x="400" y="104" text-anchor="middle">Verity, on a pass</text></g>
+          <g><rect x="502" y="56" width="130" height="64" rx="8"/><text x="567" y="84" text-anchor="middle">Deploy</text><text class="small" x="567" y="104" text-anchor="middle">workspace owner</text></g>
+          <g><rect x="669" y="56" width="130" height="64" rx="8"/><text x="734" y="84" text-anchor="middle">Watch</text><text class="small" x="734" y="104" text-anchor="middle">Verity</text></g>
+          <g><rect x="168" y="153" width="130" height="64" rx="8"/><text x="233" y="181" text-anchor="middle">Held back</text><text class="small" x="233" y="201" text-anchor="middle">on a fail</text></g>
+          <g class="line" marker-end="url(#tip)"><path d="M133 88h31" marker-end="url(#tip)"/><path d="M300 88h31" marker-end="url(#tip)"/><path d="M467 88h31" marker-end="url(#tip)"/><path d="M634 88h31" marker-end="url(#tip)"/><path d="M233 122v27" marker-end="url(#tip)"/></g>
+          <path class="line back" d="M734 54V22a10 10 0 0 0-10-10H76a10 10 0 0 0-10 10v28" marker-end="url(#tip2)"/>
+          <text class="small" x="400" y="34" text-anchor="middle">an alert tells you it may be time to retrain</text>
+        </svg>
+      </section>
+
+      <section id="start">
+        <h2>Before you start</h2>
+        <div class="heads-up">
+          <p><strong>Verity is in early access.</strong> There’s no public server to sign up on yet. Pilot teams get a server address and a website address from us. You can also <a href="#local">run Verity on your own machine</a>.</p>
+          <p>To join as a pilot team, email <a href="mailto:support@veritydeploy.app?subject=Verity%20pilot">support@veritydeploy.app</a>.</p>
+        </div>
+        <p>You’ll need:</p>
+        <ul>
+          <li>Python 3.9 or newer</li>
+          <li>a trained model for tabular data, built with scikit-learn, XGBoost or LightGBM</li>
+          <li>some labelled test data the model hasn’t seen, so Verity can score it</li>
+        </ul>
+        <p>In the examples, replace <code>https://your-verity-server</code> with your server address. If you’re running Verity locally, it’s <code>http://localhost:8000</code>.</p>
+      </section>
+
+      <section id="account">
+        <h2>Create an account and a workspace</h2>
+        <ol>
+          <li>Open the Verity website you were given and sign up with your name, email and a password.</li>
+          <li>Open the link in the email we send you and enter your password again to verify the address. The link lasts 24 hours.</li>
+          <li>Under <strong>New workspace</strong>, type a name such as “Growth team”.</li>
+        </ol>
+        <p>A workspace holds your team’s models. When you create one, it gets a short ID that appears in its web address, such as <code>growth-team-4f9a1c</code>. This is what you’ll use in code, so copy it from the address bar.</p>
+        <p>Joining somebody else’s workspace? Open their invite link instead. You don’t need to create your own.</p>
+      </section>
+
+      <section id="install">
+        <h2>Install and log in</h2>
+<pre><code>pip install "git+https://github.com/Koustav-github/Verity#subdirectory=verity"</code></pre>
+        <div class="heads-up"><p>Don’t run <code>pip install verity</code>. That name on PyPI belongs to an unrelated project.</p></div>
+        <p>Install it in the same environment you train in. Verity records the versions of the libraries you have there, so the model runs against the same ones later.</p>
+        <p>Then log in once. Your session is saved in <code>.verity</code> in your home folder, so scripts can use it.</p>
+<pre><code>verity login --endpoint https://your-verity-server</code></pre>
+      </section>
+
+      <section id="upload">
+        <h2>Upload a model</h2>
+        <p>Call <code>verity.assemble</code> with the trained model and your test data. This example trains a small classifier, then uploads it:</p>
+<pre><code>import verity
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
+
+X, y = load_breast_cancer(return_X_y=True, as_frame=True)
+X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=0)
+model = RandomForestClassifier(random_state=0).fit(X_train, y_train)
+
+result = verity.assemble(
+    model,
+    workspace="growth-team-4f9a1c",
+    name="tumour-check",
+    X_test=X_test,
+    y_test=y_test,
+    alert_email="you@example.com",
+    endpoint="https://your-verity-server",
+)
+print(result["status"])</code></pre>
+        <table class="stack">
+          <thead><tr><th scope="col">Setting</th><th scope="col">What it does</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>workspace</code></th><td>The workspace ID from its web address.</td></tr>
+            <tr><th scope="row"><code>name</code></th><td>Identifies the model. Use the same name again to add a new version, or a new name to start a new model.</td></tr>
+            <tr><th scope="row"><code>X_test</code>, <code>y_test</code></th><td>Labelled data for testing. Give both or neither. Without them the model is stored but not tested, so it can’t be promoted.</td></tr>
+            <tr><th scope="row"><code>alert_email</code></th><td>Who to email when something goes wrong. Set it on the first upload of a model.</td></tr>
+            <tr><th scope="row"><code>endpoint</code></th><td>Your Verity server. If you leave it out, Verity looks for one on your own machine.</td></tr>
+          </tbody>
+        </table>
+        <h3>Without writing Python</h3>
+        <p>On the website, open your workspace. Choose <strong>Bundled demo model</strong> to try the whole process with a small example, or <strong>Upload your own</strong> for a saved model file. Name it and select <strong>Submit model</strong>.</p>
+        <div class="heads-up"><p>Model files are Python pickles, and opening a pickle can run code. Only upload models that you or people you trust have made.</p></div>
+      </section>
+
+      <section id="result">
+        <h2>Read the result</h2>
+        <p><code>assemble</code> waits for the tests to finish, then returns a dictionary. The <code>status</code> tells you where the version ended up:</p>
+        <table class="stack">
+          <thead><tr><th scope="col">Status</th><th scope="col">What it means</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>production</code></th><td>It passed and was promoted. It isn’t deployed yet.</td></tr>
+            <tr><th scope="row"><code>staging_failed</code></th><td>It missed a limit, or the tests couldn’t finish, so it was held back.</td></tr>
+            <tr><th scope="row"><code>pending</code></th><td>It was stored without test data, so nothing has been judged.</td></tr>
+            <tr><th scope="row"><code>archived</code></th><td>A newer version has replaced it.</td></tr>
+          </tbody>
+        </table>
+        <p>To see the scores and any limits it missed:</p>
+<pre><code>run = result["eval_run"]
+print(run["verdict"])
+print(run["scores"])
+print(run["failed_on"])</code></pre>
+        <p>Keep <code>result["model_version_id"]</code> if you plan to host the model yourself.</p>
+        <h3>How the limits are chosen</h3>
+        <p>Verity uses a language model to pick measures and limits that suit the task and your test data. It sees a description of the model and a summary of the data. The scores themselves are calculated, not generated. Speed and memory can have limits too. You can see every limit on the version’s page.</p>
+        <table class="stack">
+          <thead><tr><th scope="col">Task</th><th scope="col">Measures it can choose from</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Classification</th><td>Accuracy, balanced accuracy, precision, recall, F1, MCC, ROC AUC, PR AUC, log loss</td></tr>
+            <tr><th scope="row">Regression</th><td>MAE, MSE, RMSE, R², MAPE</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="versions">
+        <h2>Work with versions</h2>
+        <p>Upload again under the same <code>name</code> to add a version. If it passes, it’s promoted and the one before it is archived. If it fails, nothing changes for the version you already have.</p>
+        <p>Promoting doesn’t touch what’s running. If an earlier version is deployed, it keeps answering until the owner deploys the new one.</p>
+        <p>On the website, the <strong>Models</strong> page lists every model with its full history. Open any version to see its scores or download the model file. Download links last 15 minutes.</p>
+      </section>
+
+      <section id="deploy">
+        <h2>Deploy</h2>
+        <p>Only the workspace owner can deploy, and only the promoted version can be deployed.</p>
+        <ol>
+          <li>Open the model on the website and choose the promoted version.</li>
+          <li>Under <strong>Deployment</strong>, select <strong>Deploy model</strong>.</li>
+          <li>Wait for it to go live. The first time can take a few minutes, because Verity builds a container with your library versions.</li>
+        </ol>
+        <p>When you deploy a newer version, the old one is stopped only after the new one is healthy.</p>
+        <div class="heads-up"><p>Deploying will be the paid part of Verity, and payment isn’t available yet. During early access we turn it on for each pilot workspace. Until then, you’ll see “Deployment requires payment, which isn’t available yet.”</p></div>
+      </section>
+
+      <section id="predict">
+        <h2>Get predictions</h2>
+        <p>A deployed model answers at an address made from your workspace ID and the model’s name:</p>
+<pre><code>POST /workspaces/growth-team-4f9a1c/models/tumour-check/predict</code></pre>
+        <p>Every request needs a login. This version uses the session saved by <code>verity login</code>, and carries on from the upload example:</p>
+<pre><code>import httpx
+from verity.auth import SessionAuth
+
+server = "https://your-verity-server"
+rows = X_test.head(2).to_dict("records")
+
+response = httpx.post(
+    f"{server}/workspaces/growth-team-4f9a1c/models/tumour-check/predict",
+    json={"instances": rows},
+    auth=SessionAuth(server),
+    timeout=30,
+)
+response.raise_for_status()
+answer = response.json()</code></pre>
+        <p>You get one prediction for each row, and an ID for the request:</p>
+<pre><code>{
+  "predictions": [0, 1],
+  "probabilities": [[0.94, 0.06], [0.06, 0.94]],
+  "prediction_id": "pred_8c1f…"
+}</code></pre>
+        <h3>How to format rows</h3>
+        <ul>
+          <li><strong>Trained on a DataFrame:</strong> send each row as an object with the same column names. Order doesn’t matter, but a missing or extra column is refused.</li>
+          <li><strong>Trained on an array:</strong> send each row as a list of numbers in the training order.</li>
+        </ul>
+        <p><code>probabilities</code> is <code>null</code> for models that don’t produce them.</p>
+        <div class="heads-up"><p>Requests use a person’s login for now. Credentials made for apps are <a href="/roadmap.html">planned before public launch</a>.</p></div>
+      </section>
+
+      <section id="outcomes">
+        <h2>Report real outcomes</h2>
+        <p>Verity can time requests by itself, but only you know whether a prediction turned out right. When you find out, send the answer back with the <code>prediction_id</code>:</p>
+<pre><code>httpx.post(
+    f"{server}/predictions/{answer['prediction_id']}/outcomes",
+    json={"outcomes": [
+        {"index": 0, "actual": 0},
+        {"index": 1, "actual": 1},
+    ]},
+    auth=SessionAuth(server),
+)</code></pre>
+        <p><code>index</code> is the row’s place in the request, starting at 0. Once a version has 30 outcomes, Verity scores it again on real results.</p>
+      </section>
+
+      <section id="alerts">
+        <h2>Alerts</h2>
+        <p>There are two kinds of check. Both run when new data arrives.</p>
+        <table class="stack">
+          <thead><tr><th scope="col">Check</th><th scope="col">When it alerts</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Errors and speed</th><td>The error rate or slow response time (p95) in the last 15 minutes is more than 50% worse than in the 15 minutes before. Each period needs at least 20 requests.</td></tr>
+            <tr><th scope="row">Quality</th><td>With at least 30 outcomes, the model’s scores no longer meet the limits it passed to be promoted.</td></tr>
+          </tbody>
+        </table>
+        <p>Alerts appear on the version’s page and are emailed to the <code>alert_email</code> you set. If nobody reports outcomes, Verity can’t tell you that quality has dropped.</p>
+        <p>After a quality alert, <a href="/training.html">retrain and upload a new version</a>.</p>
+      </section>
+
+      <section id="own">
+        <h2>Host it yourself</h2>
+        <p>You can run the model in your own app and still have Verity watch errors and speed. Wrap it with <code>verity.monitor</code> and use it as before:</p>
+<pre><code>model = verity.monitor(
+    model,
+    model_version_id=result["model_version_id"],
+    endpoint="https://your-verity-server",
+)
+
+model.predict(X_test)</code></pre>
+        <p>Reports are sent in the background every few seconds. If Verity can’t be reached, your predictions carry on and those reports are dropped. Only timing and errors are sent, not your inputs or predictions, so quality alerts aren’t available this way.</p>
+      </section>
+
+      <section id="team">
+        <h2>Work as a team</h2>
+        <table>
+          <thead><tr><th scope="col">What you can do</th><th scope="col">Member</th><th scope="col">Owner</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Upload and test models</th><td>Yes</td><td>Yes</td></tr>
+            <tr><th scope="row">See versions, scores and alerts</th><td>Yes</td><td>Yes</td></tr>
+            <tr><th scope="row">Request predictions</th><td>Yes</td><td>Yes</td></tr>
+            <tr><th scope="row">Deploy</th><td>No</td><td>Yes</td></tr>
+            <tr><th scope="row">Invite and remove people</th><td>No</td><td>Yes</td></tr>
+          </tbody>
+        </table>
+        <p>To invite someone, the owner opens <strong>Members</strong> and selects <strong>New link</strong>. Copy the link straight away, because it’s shown only once. It works for several people and lasts 7 days.</p>
+        <p>Removing a person also cancels every open invite link, so they can’t use one to come back.</p>
+      </section>
+
+      <section id="terminal">
+        <h2>Use the terminal</h2>
+        <p>Try the whole process with a tiny built-in model (this one needs scikit-learn installed):</p>
+<pre><code>verity --demo --workspace growth-team-4f9a1c --name demo --endpoint https://your-verity-server</code></pre>
+        <p>To upload a model you’ve saved with <code>cloudpickle</code>:</p>
+<pre><code>verity model.pkl --test-set test.pkl --workspace growth-team-4f9a1c --name tumour-check --endpoint https://your-verity-server</code></pre>
+        <p><code>test.pkl</code> holds the pair <code>(X_test, y_test)</code>, saved the same way. Use <code>verity logout</code> with the same <code>--endpoint</code> to end your session.</p>
+      </section>
+
+      <section id="problems">
+        <h2>Fix common problems</h2>
+        <table class="stack">
+          <thead><tr><th scope="col">What you see</th><th scope="col">What to do</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Not logged in to…</th><td>Run <code>verity login</code> with the same <code>--endpoint</code> your code uses. Sessions are kept separately for each server.</td></tr>
+            <tr><th scope="row">404 on upload</th><td>Check the workspace ID. It’s the one in the web address, with the letters and numbers on the end, not the name you typed.</td></tr>
+            <tr><th scope="row">“is promoted but not deployed”</th><td>The model passed, but the owner hasn’t deployed it yet.</td></tr>
+            <tr><th scope="row">402 when deploying</th><td>Deploying isn’t turned on for this workspace. Email us if you’re a pilot team.</td></tr>
+            <tr><th scope="row">422 on a prediction</th><td>A row doesn’t match what the model expects. The reply says which row, and which columns are missing or extra.</td></tr>
+            <tr><th scope="row">503 on a prediction</th><td>The model’s container has stopped. The owner needs to deploy it again.</td></tr>
+            <tr><th scope="row">The version stays <code>pending</code></th><td>It was uploaded without test data. Upload it again with <code>X_test</code> and <code>y_test</code>.</td></tr>
+          </tbody>
+        </table>
+        <p>Still stuck? Email <a href="mailto:support@veritydeploy.app?subject=Help%20with%20Verity">support@veritydeploy.app</a> with the message you saw. Leave out passwords and customer data.</p>
+      </section>
+
+      <section id="local">
+        <h2>Run Verity locally</h2>
+        <p>Verity’s source is on GitHub. Running it needs Python with <code>uv</code>, Node.js, Docker for deploying, and your own Supabase project, S3 storage and language model key.</p>
+<pre><code>git clone https://github.com/Koustav-github/Verity
+cd Verity/server
+<i># copy .env.example to .env and fill it in, then:</i>
+uv sync
+uv run alembic upgrade head
+uv run uvicorn main:app --port 8000</code></pre>
+        <p>In a second terminal, start the website, then open <code>http://localhost:3000</code>:</p>
+<pre><code>cd Verity/client
+npm install
+npm run dev</code></pre>
+        <p>The <a href="https://github.com/Koustav-github/Verity/tree/main/server">server’s README</a> explains each setting.</p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><span><a href="/credits.html">Credits</a> &nbsp; <a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></span></div></footer>
+<script>
+document.querySelectorAll(".guide pre").forEach((pre) => {
+  pre.tabIndex = 0;
+  if (!navigator.clipboard) return;
+  const holder = document.createElement("div"), button = document.createElement("button");
+  holder.className = "sample";
+  button.className = "copy";
+  button.type = "button";
+  button.textContent = "Copy";
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(pre.textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1600);
+  });
+  pre.replaceWith(holder);
+  holder.append(pre, button);
+});
+const links = new Map([...document.querySelectorAll(".contents a")].map((a) => [a.hash.slice(1), a]));
+const sections = [...links.keys()].map((id) => document.getElementById(id));
+function mark() {
+  const now = sections.findLast((s) => s.getBoundingClientRect().top < innerHeight * 0.35) ?? sections[0];
+  links.forEach((a, id) => (id === now.id ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+}
+addEventListener("scroll", mark, { passive: true });
+mark();
+</script>
+<script type="module" src="/js/docs.js"></script>
+</body>
+</html>

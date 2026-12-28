@@ -8,7 +8,7 @@
 <meta property="og:title" content="Verity: from trained model to monitored endpoint">
 <meta property="og:description" content="Tests, versions, serves and watches your machine learning models.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#ebf7f3">
+<meta name="theme-color" content="#0b1012">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,19 +17,20 @@
 </head>
 <body>
 <header class="wrap top">
-  <a class="brand" href="/"><img src="/logo.png" alt="">Verity</a>
+  <a class="brand" href="/"><img src="/logo-light.png" alt="">Verity</a>
   <nav aria-label="Main">
     <a href="/#how">How it works</a>
     <a href="/models.html">Model types</a>
     <a href="/training.html">Training</a>
     <a href="/roadmap.html">Roadmap</a>
+    <a href="/docs.html">Docs</a>
     <a href="https://github.com/Koustav-github/Verity">GitHub</a>
   </nav>
 </header>
 
 <main id="top">
   <section class="story">
-    <div class="track" aria-hidden="true"><canvas id="yard"></canvas></div>
+    <div class="track" aria-hidden="true"><canvas></canvas></div>
     <div class="panel hero"><div class="wrap"><div class="words">
       <h1>Your model is trained. Let’s get it live.</h1>
       <p>Verity tests your model, keeps every version, serves it from its own container and tells you when it starts getting worse. You don’t have to write a Dockerfile.</p>
@@ -61,7 +62,7 @@
       </div>
       <div id="result" aria-live="polite">
         <div class="verdict">
-          <svg viewBox="0 0 100 84" aria-hidden="true"><path id="mark" pathLength="1" stroke="#2a9d84" d="M10 46 L36 70 L90 12"/></svg>
+          <svg viewBox="0 0 100 84" aria-hidden="true"><path id="mark" pathLength="1" stroke="#5fd3b8" d="M10 46 L36 70 L90 12"/></svg>
           <div><strong id="word">Passed</strong><span id="why">Promoted, and ready for the workspace owner to deploy.</span></div>
         </div>
         <table>
@@ -82,7 +83,7 @@
     <div class="wrap">
       <div>
         <h2>One call from your notebook</h2>
-        <p>Hand over the model and some labelled test data. Verity works out the framework and the task, runs the checks and sends back the result.</p>
+        <p>Hand over the model and some labelled test data. Verity works out the framework and the task, runs the checks and sends back the result. <a href="/docs.html">Read the docs</a>.</p>
       </div>
 <pre tabindex="0" aria-label="Python example"><code>import verity
 
@@ -137,12 +138,12 @@ verity.<b>assemble</b>(
   </section>
 </main>
 
-<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></div></footer>
+<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><span><a href="/credits.html">Credits</a> &nbsp; <a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></span></div></footer>
 
 <script>
 const copy = {
-  pass: ["Passed", "Promoted, and ready for the workspace owner to deploy.", "#2a9d84", "M10 46 L36 70 L90 12"],
-  fail: ["Held back", "Two checks missed. Version 3 stays in production.", "#b3261e", "M22 14 L78 70 M78 14 L22 70"],
+  pass: ["Passed", "Promoted, and ready for the workspace owner to deploy.", "#5fd3b8", "M10 46 L36 70 L90 12"],
+  fail: ["Held back", "Two checks missed. Version 3 stays in production.", "#ff8a7a", "M22 14 L78 70 M78 14 L22 70"],
 };
 const buttons = document.querySelectorAll(".switch button");
 buttons.forEach((button) => button.addEventListener("click", () => {

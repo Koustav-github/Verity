@@ -3,13 +3,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild home.js page.js --bundle --minify --format=esm --target=es2022 --outdir=../site/js --legal-comments=linked"
+    "assets": "node assets.mjs",
+    "build": "node -e \"require('fs').rmSync('../site/js',{recursive:true,force:true})\" && esbuild home.js page.js models.js training.js roadmap.js docs.js --bundle --splitting --minify --format=esm --target=es2022 --outdir=../site/js --chunk-names=shared-[hash] --legal-comments=linked"
   },
   "dependencies": {
     "lenis": "^1.3.32",
-    "three": "^0.188.0"
+    "n8ao": "^2.1.2",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "@gltf-transform/cli": "^4.5.1",
+    "esbuild": "^0.28.2",
+    "sharp": "^0.35.6"
   }
 }

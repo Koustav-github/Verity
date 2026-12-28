@@ -8,7 +8,7 @@
 <meta property="og:title" content="Training | Verity">
 <meta property="og:description" content="You train the model with your own tools. Verity checks each version and tells you when it may be time to retrain.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#ebf7f3">
+<meta name="theme-color" content="#0b1012">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,31 +17,47 @@
 </head>
 <body>
 <header class="wrap top">
-  <a class="brand" href="/"><img src="/logo.png" alt="">Verity</a>
+  <a class="brand" href="/"><img src="/logo-light.png" alt="">Verity</a>
   <nav aria-label="Main">
     <a href="/#how">How it works</a>
     <a href="/models.html">Model types</a>
     <a href="/training.html" aria-current="page">Training</a>
     <a href="/roadmap.html">Roadmap</a>
+    <a href="/docs.html">Docs</a>
     <a href="https://github.com/Koustav-github/Verity">GitHub</a>
   </nav>
 </header>
 
 <main>
-  <section class="wrap page-head">
-    <h1>You train it. Verity tells you when to train again.</h1>
-    <p>Verity doesn’t train models. Your data, your tools and your judgement stay with you, in a notebook or wherever you already work. Verity takes over once you have a trained model.</p>
-  </section>
-  <section class="white"><div class="wrap steps">
-    <h2>How retraining works today</h2>
+  <section class="story">
+    <div class="track" aria-hidden="true"><canvas></canvas></div>
+    <div class="panel hero"><div class="wrap"><div class="words">
+      <h1>You train it. Verity tells you when to train again.</h1>
+      <p>Verity doesn’t train models. Your data, your tools and your judgement stay with you, in a notebook or wherever you already work. Verity takes over once you have a trained model.</p>
+    </div></div></div>
     <ol>
-      <li><h3>Your model is live</h3><p>Verity records its predictions, errors and response times.</p></li>
-      <li><h3>You send real outcomes</h3><p>When you learn what actually happened, such as whether a customer left, you report it. After 30 outcomes, Verity scores the live model again.</p></li>
-      <li><h3>You get an alert</h3><p>If the scores fall below the limits the model had to pass, Verity emails you.</p></li>
-      <li><h3>You retrain</h3><p>Train on newer data with your usual tools, then upload the model under the same name.</p></li>
-      <li><h3>The new version has to pass</h3><p>If it doesn’t, the current one keeps running. If it does, the workspace owner chooses when to deploy it.</p></li>
+    <li class="panel"><div class="wrap"><div class="words">
+      <h2>Your model is live</h2>
+      <p>Verity records its predictions, errors and response times.</p>
+    </div></div></li>
+    <li class="panel"><div class="wrap"><div class="words">
+      <h2>You send real outcomes</h2>
+      <p>When you learn what actually happened, such as whether a customer left, you report it. After 30 outcomes, Verity scores the live model again.</p>
+    </div></div></li>
+    <li class="panel"><div class="wrap"><div class="words">
+      <h2>You get an alert</h2>
+      <p>If the scores fall below the limits the model had to pass, Verity emails you.</p>
+    </div></div></li>
+    <li class="panel"><div class="wrap"><div class="words">
+      <h2>You retrain</h2>
+      <p>Train on newer data with your usual tools, then upload the model under the same name.</p>
+    </div></div></li>
+    <li class="panel"><div class="wrap"><div class="words">
+      <h2>The new version has to pass</h2>
+      <p>If it doesn’t, the current one keeps running. If it does, the workspace owner chooses when to deploy it.</p>
+    </div></div></li>
     </ol>
-  </div></section>
+  </section>
   <section class="wrap section">
     <div class="stage">
       <div><h2>What we plan to add</h2><p>A person will still make the decision to retrain and to deploy.</p></div>
@@ -54,7 +70,7 @@
   </section>
 </main>
 
-<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></div></footer>
-<script type="module" src="/js/page.js"></script>
+<footer><div class="wrap"><span>Verity, built by Koustav Manna</span><span><a href="/credits.html">Credits</a> &nbsp; <a href="https://github.com/Koustav-github/Verity">Source on GitHub</a></span></div></footer>
+<script type="module" src="/js/training.js"></script>
 </body>
 </html>
